@@ -17,6 +17,7 @@ export const editorFotoExecutor = {
     "Kriteria seleksi (tajam/momen/komposisi)",
     "Panduan warna, crop & retouch ringan",
   ],
+  manusia: "Menyeleksi & memproses foto di software (Lightroom/Photoshop).",
   promptVersion: 'v1',
   temperature: 0.4,
   maxTokens: 1000,

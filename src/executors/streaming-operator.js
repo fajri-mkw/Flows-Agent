@@ -17,6 +17,7 @@ export const streamingOperatorExecutor = {
     "Ceklis kamera/audio/jaringan/rehearsal",
     "Tautan URL tetap dikelola manusia",
   ],
+  manusia: "Mengoperasikan encoder/siaran & menempelkan URL streaming ke platform.",
   promptVersion: 'v1',
   temperature: 0.5,
   maxTokens: 900,

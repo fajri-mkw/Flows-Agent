@@ -107,7 +107,7 @@ export function executorFor(role) {
 
 /**
  * Profil semua AI worker untuk tab Manajemen Petugas & API /api/workers:
- * peran, tahap, fungsi, kemampuan, model, jenis (ai/admin).
+ * peran, tahap, fungsi, kemampuan, tugas yang tetap manusia, model, jenis.
  */
 export function workerProfiles() {
   return AVAILABLE_ROLES.map((role) => {
@@ -119,7 +119,29 @@ export function workerProfiles() {
       namaTahap: STAGES[ex.stage],
       fungsi: ex.fungsi,
       kemampuan: ex.kemampuan,
+      manusia: ex.manusia,
       model: ROLE_MODEL_DEFAULTS[role],
     }
   })
+}
+
+/**
+ * Ringkasan pembagian peran per tahap untuk tab Manajemen Petugas:
+ * apa yang dikerjakan AI, dan apa yang tetap harus manusia.
+ */
+export function stageDivisions() {
+  const perTahap = {}
+  for (const role of AVAILABLE_ROLES) {
+    const ex = EXECUTORS[role]
+    ;(perTahap[ex.stage] = perTahap[ex.stage] || []).push({
+      role,
+      tugasAI: ex.fungsi,
+      tugasManusia: ex.manusia,
+    })
+  }
+  return Object.entries(STAGES).map(([tahap, nama]) => ({
+    tahap: Number(tahap),
+    nama,
+    ai: perTahap[Number(tahap)] || [],
+  }))
 }

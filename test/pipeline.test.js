@@ -235,18 +235,29 @@ test('API projects: inisiasi + jalankan tahap via HTTP', async () => {
   assert.equal((await kosong.json()).projects.length, 0)
 })
 
-test('API workers: 14 profil dengan fungsi & kemampuan + statistik', async () => {
+test('API workers: 14 profil AI + pembagian AI vs manusia per tahap', async () => {
   const { handleRequest } = await import('../src/worker.js')
   const env = testEnv()
   const res = await handleRequest(new Request('http://x.test/api/workers'), env)
   assert.equal(res.status, 200)
   const data = await res.json()
   assert.equal(data.admin.jenis, 'manusia')
+  assert.ok(data.admin.tugas.length >= 10, 'admin tanpa uraian tugas')
   assert.equal(data.workers.length, 14)
   for (const w of data.workers) {
     assert.ok(w.fungsi.length >= 10, w.role + ' tanpa fungsi')
     assert.ok(w.kemampuan.length >= 2, w.role + ' kurang kemampuan')
+    assert.ok(w.manusia && w.manusia.length >= 10, w.role + ' tanpa tugas yang tetap manusia')
     assert.ok(w.statistik && typeof w.statistik.total === 'number')
     assert.ok([1, 2, 3, 4, 5].includes(w.tahap))
+  }
+  // pembagian per tahap: 5 tahap, tiap tahap punya daftar AI + tugas manusia
+  assert.equal(data.tahapan.length, 5)
+  const jumlahAI = data.tahapan.reduce((n, t) => n + t.ai.length, 0)
+  assert.equal(jumlahAI, 14)
+  for (const t of data.tahapan) {
+    for (const bagi of t.ai) {
+      assert.ok(bagi.tugasAI && bagi.tugasManusia, bagi.role + ' kurang pembagian AI/manusia')
+    }
   }
 })

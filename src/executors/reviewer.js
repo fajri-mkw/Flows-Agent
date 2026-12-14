@@ -19,6 +19,7 @@ export const reviewerExecutor = {
     "Skor & rekomendasi setuju/revisi",
     "Selalu shadow — keputusan akhir tetap admin",
   ],
+  manusia: "Keputusan akhir QC (setuju/revisi) — pengaman sistem memaksa AI hanya sebagai rekomendasi.",
   promptVersion: 'v1',
   temperature: 0.2,
   maxTokens: 1200,

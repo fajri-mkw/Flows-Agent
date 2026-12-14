@@ -17,6 +17,7 @@ export const publisherSocialMediaExecutor = {
     "Rekomendasi waktu unggah terbaik",
     "Hashtag pendukung jangkauan",
   ],
+  manusia: "Mengunggah ke sosial media & memantau tanggapan audiens.",
   promptVersion: 'v1',
   temperature: 0.6,
   maxTokens: 800,

@@ -16,6 +16,7 @@ export const graphicDesignerExecutor = {
     "Elemen pendukung (foto/ikon/teks)",
     "Ukuran output feed, potret & web",
   ],
+  manusia: "Mengeksekusi file desain final (Photoshop/Illustrator) dari konsep AI.",
   promptVersion: 'v1',
   temperature: 0.7,
   maxTokens: 1000,

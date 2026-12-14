@@ -16,6 +16,7 @@ export const audioExecutor = {
     "Redundansi perekam cadangan",
     "Antisipasi kebisingan lapangan",
   ],
+  manusia: "Memasang & mengoperasikan mikrofon/perekam audio di lapangan.",
   promptVersion: 'v1',
   temperature: 0.4,
   maxTokens: 900,

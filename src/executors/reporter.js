@@ -16,6 +16,7 @@ export const reporterExecutor = {
     "Naskah lengkap dengan struktur kehumasan",
     "Provenance model & waktu pembuatan",
   ],
+  manusia: "Meliput di lapangan, mewawancarai narasumber, dan memverifikasi fakta di lokasi.",
   promptVersion: 'v1',
   temperature: 0.5,
   maxTokens: 2000,

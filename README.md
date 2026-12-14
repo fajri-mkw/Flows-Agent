@@ -12,8 +12,21 @@
 2. **Inisiasi proyek** di tab *Proyek*: isi data kegiatan + pilih AI worker per tahap (mode sekuensial mewajibkan setiap tahap punya petugas; **Fast Track** hanya menjalankan Tahap 5 Publikasi).
 3. **Para worker langsung bertugas**: dashboard menjalankan tahap 1→5 berurutan dan menampilkan progresnya; tugas yang tak bisa dikerjakan (mis. editor tanpa naskah sumber) otomatis **dilewati dengan alasan**.
 4. **Gerbang QC Reviewer**: rekomendasi *setuju* → dipra-setujui admin saat inisiasi, publikasi berlanjut otomatis; *revisi* → proyek berhenti di status *menunggu tinjauan* sampai admin menekan "Setujui QC & lanjut publikasi".
-5. Tab **Manajemen Petugas**: fungsi, kemampuan, model, dan statistik tiap AI worker.
+5. Tab **Manajemen Petugas**: tim dibagi **per tahap produksi** — kartu 🤖 AI worker (fungsi, kemampuan, model, statistik) dan kartu 👤 **"tetap harus manusia"** di tiap tahap.
 6. Tab **Tugas**: papan tugas lepas (ad-hoc) — semua tugas proyek juga tampil di sini.
+
+### Analisis pembagian: AI vs manusia (per tahap)
+
+Prinsipnya: **AI menyiapkan rencana, draf, dan teks; manusia melakukan eksekusi lapangan, pengoperasian perangkat/software, dan semua keputusan akhir.** Tab Manajemen Petugas menampilkan tabel ini secara langsung.
+
+| Tahap | 🤖 Petugas AI (langsung bertugas saat inisiasi) | 👤 Yang tetap harus manusia |
+| --- | --- | --- |
+| **1 — Produksi** | Reporter · Photographer · Videographer · Audio · GraphicDesigner | Meliput & mewawancarai narasumber; memotret/merekam di lokasi; memasang & mengoperasikan audio; mengeksekusi file desain final |
+| **2 — Pasca Produksi** | EditorVideo · EditorWebArticle · EditorFoto · StreamingOperator · PodcastOperator | Editing video/foto di software; mengoperasikan encoder & URL streaming; merekam & mengedit episode podcast; verifikasi akhir naskah |
+| **3 — Finalization** | EditorTemplateSosialMedia | Menyesuaikan caption dengan visual/foto final sebelum unggah |
+| **4 — Review** | Reviewer — **hanya rekomendasi** ceklis QC | **Keputusan akhir QC setuju/revisi milik admin** (pengaman sistem) |
+| **5 — Publikasi** | PublisherWeb · PublisherSocialMedia | Mengunggah & menekan tombol tayang di CMS/sosmed; memantau tanggapan audiens |
+| **Semua tahap** | — | **Admin** — satu-satunya pengguna manusia: login, inisiasi proyek & pemilihan petugas, keputusan QC revisi, tombol lanjut publikasi |
 
 ## Mode operasi tugas
 
@@ -98,7 +111,7 @@ Untuk pengembangan lokal: `npx wrangler dev` (jalankan `db:init:local` dulu) dan
 | `GET /` | Dashboard (login admin bila perlu) |
 | `GET /api/health` | Status worker (tanpa auth) |
 | `POST /api/auth/login` · `/logout` · `GET /api/auth/me` | Sesi admin (cookie `fa_session`, HttpOnly) |
-| `GET /api/workers` | Profil 14 AI worker: fungsi, kemampuan, model, statistik |
+| `GET /api/workers` | Profil 14 AI worker (fungsi, kemampuan, tugas yang tetap manusia, statistik) + pembagian per tahap |
 | `POST /api/projects` | Inisiasi proyek `{title, unit, tempat, waktu, picName, picWhatsapp, jenisKegiatan[], kebutuhan[], fastTrack, assignments:{1:[peran]…5:[peran]}}` |
 | `GET /api/projects` | Daftar proyek + progres |
 | `GET /api/projects/:id` | Detail proyek: tugas per tahap + hasil |
@@ -185,6 +198,7 @@ Semua logika diuji di Node tanpa Cloudflare — `handleRequest` worker diekspor 
 - [x] v2.0 — worker mandiri: dashboard + REST API + 4 AI worker + mode ai/shadow/human + provenance
 - [x] v2.1 — 14 AI worker untuk seluruh 5 tahap produksi + metadata tahap pada tugas
 - [x] v3.0 — login admin + inisiasi proyek (form setara alur produksi) + worker langsung bertugas per tahap + gerbang QC + tab manajemen petugas
+- [x] v3.0.1 — tab manajemen petugas dibagi per tahap: analisis eksplisit AI vs yang tetap harus manusia
 - [ ] v3.1 — peran visi (analisis foto/video, model `glm-4.6v`)
 - [ ] v3.2 — ekspor hasil & statistik mutu per worker
 - [ ] v3.3 — multi-admin dengan peran berbeda (manager/operator)

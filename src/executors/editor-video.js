@@ -17,6 +17,7 @@ export const editorVideoExecutor = {
     "Kebutuhan b-roll & musik latar",
     "Lower-third nama pembicara",
   ],
+  manusia: "Mengedit video di software editing (Premiere/CapCut) sesuai outline AI.",
   promptVersion: 'v1',
   temperature: 0.4,
   maxTokens: 1400,

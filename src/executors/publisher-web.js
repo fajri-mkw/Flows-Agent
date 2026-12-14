@@ -17,6 +17,7 @@ export const publisherWebExecutor = {
     "Deskripsi meta maks 160 karakter",
     "Kata kunci pencarian",
   ],
+  manusia: "Mengunggah & menekan tombol tayang di CMS web.",
   promptVersion: 'v1',
   temperature: 0.4,
   maxTokens: 800,

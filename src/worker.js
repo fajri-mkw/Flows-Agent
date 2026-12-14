@@ -30,7 +30,7 @@
 
 import { DASHBOARD_HTML } from './dashboard.js'
 import { AGENT_VERSION } from './provenance.js'
-import { AVAILABLE_ROLES, roleGroups, stageFor, workerProfiles } from './executors/index.js'
+import { AVAILABLE_ROLES, roleGroups, stageFor, workerProfiles, stageDivisions } from './executors/index.js'
 import {
   insertTask,
   listTasks,
@@ -136,7 +136,17 @@ export async function handleRequest(request, env) {
           },
         }
       })
-      return jsonResponse({ admin: { jenis: 'manusia', peran: 'Admin' }, workers: profil })
+      return jsonResponse({
+        admin: {
+          jenis: 'manusia',
+          peran: 'Admin',
+          tugas:
+            'Login, inisiasi proyek & pemilihan petugas per tahap, keputusan akhir QC Reviewer, ' +
+            'tombol lanjut publikasi, dan pengelolaan tugas lepas.',
+        },
+        workers: profil,
+        tahapan: stageDivisions(),
+      })
     }
 
     // ── proyek (inisiasi & orkestrasi tahap) ──

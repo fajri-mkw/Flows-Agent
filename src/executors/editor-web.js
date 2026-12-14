@@ -17,6 +17,7 @@ export const editorWebExecutor = {
     "Ringkasan perubahan suntingan",
     "Wajib sumber ber-naskah — dilewati bila tidak ada",
   ],
+  manusia: "Verifikasi akhir naskah & keputusan tayang tetap milik admin.",
   promptVersion: 'v1',
   temperature: 0.3,
   maxTokens: 3000,

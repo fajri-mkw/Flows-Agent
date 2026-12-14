@@ -17,6 +17,7 @@ export const photographerExecutor = {
     "Catatan teknis lensa, cahaya & cadangan daya",
     "Memanfaatkan judul berita terkait sebagai konteks",
   ],
+  manusia: "Memotret di lokasi kegiatan — momen nyata hanya bisa diambil manusia.",
   promptVersion: 'v1',
   temperature: 0.5,
   maxTokens: 1200,

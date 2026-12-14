@@ -17,6 +17,7 @@ export const editorSosmedExecutor = {
     "Hashtag pendukung jangkauan",
     "Slot foto pendukung",
   ],
+  manusia: "Menyesuaikan caption dengan visual/foto final sebelum diunggah.",
   promptVersion: 'v1',
   temperature: 0.6,
   maxTokens: 800,

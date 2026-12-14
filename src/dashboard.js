@@ -140,6 +140,16 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   .login-error { color: var(--bad); font-size: 0.85rem; min-height: 1.2rem; margin: 0.2rem 0 0.6rem; }
   .worker-card { display: flex; flex-direction: column; gap: 0.45rem; }
   .worker-card .kemampuan { margin: 0; padding-left: 1.2rem; color: var(--muted); font-size: 0.85rem; }
+  .worker-card .man-line { font-size: 0.8rem; color: #c9a86f; border-top: 1px dashed var(--line); padding-top: 0.4rem; }
+  .stage-sec { margin-top: 1.7rem; }
+  .stage-bar { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.7rem; }
+  .stage-bar .stage-no { font-weight: 700; color: var(--accent2); border: 1px solid var(--accent); border-radius: 8px; padding: 0.12rem 0.6rem; font-size: 0.85rem; }
+  .stage-bar .stage-nama { font-weight: 700; font-size: 1rem; }
+  .human-card { margin-top: 0.7rem; border: 1px solid #6e5a33; background: rgba(201,168,111,0.08); border-radius: 10px; padding: 0.7rem 0.95rem; }
+  .human-card .hc-head { font-size: 0.85rem; font-weight: 700; color: #c9a86f; margin-bottom: 0.4rem; }
+  .human-card ul { margin: 0; padding-left: 1.25rem; color: var(--muted); font-size: 0.85rem; }
+  .human-card li { margin-bottom: 0.25rem; }
+  .admin-card { border-color: var(--ok); }
   #toast {
     position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%);
     background: var(--panel2); border: 1px solid var(--line); color: var(--text);
@@ -868,34 +878,63 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     }
   })
 
-  // ── tab manajemen petugas ──
+  // ── tab manajemen petugas: AI vs manusia, dibagi per tahap ──
   function muatWorkers() {
     api('/api/workers').then(function (d) {
       var el = $('#listWorkers')
       var html = ''
+
+      // Admin — satu-satunya pengguna manusia
       if (d.admin) {
-        html += '<article class="card task worker-card">' +
-          '<div class="badges"><span class="badge st-completed">👤 manusia</span></div>' +
+        html += '<article class="card task worker-card admin-card">' +
+          '<div class="badges"><span class="badge st-completed">👤 MANUSIA — pengguna satu-satunya</span></div>' +
           '<h3>Admin</h3>' +
-          '<p class="meta" style="margin:0">Pengguna manusia satu-satunya: login, menginisiasi proyek, menyetujui QC Reviewer, dan mengelola tugas lepas. Seluruh petugas lain adalah AI worker.</p>' +
+          '<p class="meta" style="margin:0">' + esc(d.admin.tugas || 'Login, inisiasi proyek, dan pengelolaan sistem.') + '</p>' +
           '</article>'
       }
+
+      // kelompokkan AI worker per tahap
+      var perTahap = {}
       ;(d.workers || []).forEach(function (w) {
-        var s = w.statistik || {}
-        html += '<article class="card task worker-card">' +
-          '<div class="badges"><span class="badge role">' + esc(w.role) + '</span>' +
-          '<span class="badge stage">Tahap ' + w.tahap + ' · ' + esc(w.namaTahap) + '</span>' +
-          '<span class="badge mode-ai">AI worker · ' + esc(w.model) + '</span></div>' +
-          '<h3>' + esc(w.fungsi) + '</h3>' +
-          '<ul class="kemampuan">' + (w.kemampuan || []).map(function (k) { return '<li>' + esc(k) + '</li>' }).join('') + '</ul>' +
-          '<div class="stat-line">' +
-            '<span class="badge">tugas: <b>' + (s.total || 0) + '</b></span>' +
-            '<span class="badge st-completed">selesai: <b>' + (s.selesai || 0) + '</b></span>' +
-            '<span class="badge st-skipped">dilewati: <b>' + (s.dilewati || 0) + '</b></span>' +
-            '<span class="badge st-pending">pending: <b>' + (s.pending || 0) + '</b></span>' +
-          '</div>' +
-          '</article>'
+        ;(perTahap[w.tahap] = perTahap[w.tahap] || []).push(w)
       })
+
+      for (var tahap = 1; tahap <= 5; tahap++) {
+        var daftar = perTahap[tahap] || []
+        if (!daftar.length) continue
+
+        html += '<section class="stage-sec">' +
+          '<div class="stage-bar">' +
+          '<span class="stage-no">Tahap ' + tahap + '</span>' +
+          '<span class="stage-nama">' + esc(daftar[0].namaTahap) + '</span>' +
+          '<span class="meta">🤖 ' + daftar.length + ' petugas AI — langsung bertugas saat inisiasi</span>' +
+          '</div><div class="list">'
+
+        daftar.forEach(function (w) {
+          var s = w.statistik || {}
+          html += '<article class="card task worker-card">' +
+            '<div class="badges"><span class="badge role">' + esc(w.role) + '</span>' +
+            '<span class="badge mode-ai">🤖 AI · ' + esc(w.model) + '</span></div>' +
+            '<h3>' + esc(w.fungsi) + '</h3>' +
+            '<ul class="kemampuan">' + (w.kemampuan || []).map(function (k) { return '<li>' + esc(k) + '</li>' }).join('') + '</ul>' +
+            (w.manusia ? '<div class="man-line">👤 Tetap manusia: ' + esc(w.manusia) + '</div>' : '') +
+            '<div class="stat-line">' +
+              '<span class="badge">tugas: <b>' + (s.total || 0) + '</b></span>' +
+              '<span class="badge st-completed">selesai: <b>' + (s.selesai || 0) + '</b></span>' +
+              '<span class="badge st-skipped">dilewati: <b>' + (s.dilewati || 0) + '</b></span>' +
+              '<span class="badge st-pending">pending: <b>' + (s.pending || 0) + '</b></span>' +
+            '</div></article>'
+        })
+
+        html += '</div>' +
+          '<article class="human-card">' +
+          '<div class="hc-head">👤 Yang tetap harus manusia di Tahap ' + tahap + ' (' + esc(daftar[0].namaTahap) + ')</div>' +
+          '<ul>' + daftar.map(function (w) {
+            return '<li><b>' + esc(w.role) + '</b> — ' + esc(w.manusia || '-') + '</li>'
+          }).join('') + '</ul>' +
+          '</article></section>'
+      }
+
       el.innerHTML = html || '<div class="empty">Gagal memuat daftar petugas.</div>'
     }).catch(function (e) { toast('Gagal memuat petugas: ' + e.message) })
   }

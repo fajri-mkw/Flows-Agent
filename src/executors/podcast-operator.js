@@ -17,6 +17,7 @@ export const podcastOperatorExecutor = {
     "Deskripsi 2-4 kalimat",
     "Siap tempel di platform podcast",
   ],
+  manusia: "Merekam & mengedit audio episode podcast.",
   promptVersion: 'v1',
   temperature: 0.6,
   maxTokens: 800,

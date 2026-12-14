@@ -16,6 +16,7 @@ export const videographerExecutor = {
     "Durasi target video akhir",
     "Catatan teknis resolusi, frame rate & audio terpisah",
   ],
+  manusia: "Merekam video di lokasi (kamera, gerakan, sudut ambil).",
   promptVersion: 'v1',
   temperature: 0.5,
   maxTokens: 1400,

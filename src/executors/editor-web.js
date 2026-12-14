@@ -11,6 +11,12 @@ import { SkipTaskError } from './base.js'
 export const editorWebExecutor = {
   role: 'EditorWebArticle',
   stage: 2,
+  fungsi: "Menyunting naskah web dari tugas sumber (hasil Reporter).",
+  kemampuan: [
+    "Naskah web tervalidasi panjang & gaya",
+    "Ringkasan perubahan suntingan",
+    "Wajib sumber ber-naskah — dilewati bila tidak ada",
+  ],
   promptVersion: 'v1',
   temperature: 0.3,
   maxTokens: 3000,

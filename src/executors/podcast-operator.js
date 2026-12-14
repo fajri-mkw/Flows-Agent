@@ -11,6 +11,12 @@ import { SkipTaskError } from './base.js'
 export const podcastOperatorExecutor = {
   role: 'PodcastOperator',
   stage: 2,
+  fungsi: "Menulis judul & deskripsi episode podcast/YouTube.",
+  kemampuan: [
+    "Judul episode yang menarik",
+    "Deskripsi 2-4 kalimat",
+    "Siap tempel di platform podcast",
+  ],
   promptVersion: 'v1',
   temperature: 0.6,
   maxTokens: 800,

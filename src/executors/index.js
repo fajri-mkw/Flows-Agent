@@ -104,3 +104,22 @@ export function modelFor(role, globalModel) {
 export function executorFor(role) {
   return EXECUTORS[role] || null
 }
+
+/**
+ * Profil semua AI worker untuk tab Manajemen Petugas & API /api/workers:
+ * peran, tahap, fungsi, kemampuan, model, jenis (ai/admin).
+ */
+export function workerProfiles() {
+  return AVAILABLE_ROLES.map((role) => {
+    const ex = EXECUTORS[role]
+    return {
+      role,
+      jenis: 'ai',
+      tahap: ex.stage,
+      namaTahap: STAGES[ex.stage],
+      fungsi: ex.fungsi,
+      kemampuan: ex.kemampuan,
+      model: ROLE_MODEL_DEFAULTS[role],
+    }
+  })
+}

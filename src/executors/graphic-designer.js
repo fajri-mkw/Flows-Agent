@@ -10,6 +10,12 @@ import { SkipTaskError } from './base.js'
 export const graphicDesignerExecutor = {
   role: 'GraphicDesigner',
   stage: 1,
+  fungsi: "Menyusun konsep desain grafis untuk kebutuhan kegiatan.",
+  kemampuan: [
+    "Konsep visual & palet warna institusi",
+    "Elemen pendukung (foto/ikon/teks)",
+    "Ukuran output feed, potret & web",
+  ],
   promptVersion: 'v1',
   temperature: 0.7,
   maxTokens: 1000,

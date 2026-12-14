@@ -10,6 +10,12 @@ import { SkipTaskError } from './base.js'
 export const videographerExecutor = {
   role: 'Videographer',
   stage: 1,
+  fungsi: "Menyiapkan rencana bidangan video dan durasi target perekaman.",
+  kemampuan: [
+    "Shot list video multi-sudut + cutaway",
+    "Durasi target video akhir",
+    "Catatan teknis resolusi, frame rate & audio terpisah",
+  ],
   promptVersion: 'v1',
   temperature: 0.5,
   maxTokens: 1400,

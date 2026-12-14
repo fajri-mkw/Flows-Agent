@@ -11,6 +11,12 @@ import { SkipTaskError } from './base.js'
 export const photographerExecutor = {
   role: 'Photographer',
   stage: 1,
+  fungsi: "Menyiapkan rencana bidangan (shot list) foto dokumentasi kegiatan.",
+  kemampuan: [
+    "Shot list 6-10 bidangan wajib (wide/medium/close-up)",
+    "Catatan teknis lensa, cahaya & cadangan daya",
+    "Memanfaatkan judul berita terkait sebagai konteks",
+  ],
   promptVersion: 'v1',
   temperature: 0.5,
   maxTokens: 1200,

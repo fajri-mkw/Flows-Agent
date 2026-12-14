@@ -11,6 +11,12 @@ import { SkipTaskError } from './base.js'
 export const editorSosmedExecutor = {
   role: 'EditorTemplateSosialMedia',
   stage: 3,
+  fungsi: "Membuat caption & hashtag template media sosial.",
+  kemampuan: [
+    "Caption sesuai identitas kehumasan",
+    "Hashtag pendukung jangkauan",
+    "Slot foto pendukung",
+  ],
   promptVersion: 'v1',
   temperature: 0.6,
   maxTokens: 800,

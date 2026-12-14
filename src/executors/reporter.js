@@ -10,6 +10,12 @@ import { SkipTaskError } from './base.js'
 export const reporterExecutor = {
   role: 'Reporter',
   stage: 1,
+  fungsi: "Menyusun draf naskah berita kehumasan dari data kegiatan.",
+  kemampuan: [
+    "Judul berita siap pakai",
+    "Naskah lengkap dengan struktur kehumasan",
+    "Provenance model & waktu pembuatan",
+  ],
   promptVersion: 'v1',
   temperature: 0.5,
   maxTokens: 2000,

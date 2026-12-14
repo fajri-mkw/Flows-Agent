@@ -11,6 +11,12 @@ import { SkipTaskError } from './base.js'
 export const editorFotoExecutor = {
   role: 'EditorFoto',
   stage: 2,
+  fungsi: "Menyusun panduan seleksi & pemrosesan foto.",
+  kemampuan: [
+    "Urutan prioritas foto terbaik",
+    "Kriteria seleksi (tajam/momen/komposisi)",
+    "Panduan warna, crop & retouch ringan",
+  ],
   promptVersion: 'v1',
   temperature: 0.4,
   maxTokens: 1000,

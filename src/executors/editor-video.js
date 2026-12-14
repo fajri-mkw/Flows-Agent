@@ -11,6 +11,12 @@ import { SkipTaskError } from './base.js'
 export const editorVideoExecutor = {
   role: 'EditorVideo',
   stage: 2,
+  fungsi: "Menyusun outline editing video dari naskah/brief kegiatan.",
+  kemampuan: [
+    "Urutan segmen + perkiraan durasi",
+    "Kebutuhan b-roll & musik latar",
+    "Lower-third nama pembicara",
+  ],
   promptVersion: 'v1',
   temperature: 0.4,
   maxTokens: 1400,

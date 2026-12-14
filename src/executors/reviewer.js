@@ -13,6 +13,12 @@ import { SkipTaskError } from './base.js'
 export const reviewerExecutor = {
   role: 'Reviewer',
   stage: 4,
+  fungsi: "Quality control: ceklis QC & rekomendasi atas tugas-tugas selesai.",
+  kemampuan: [
+    "Ceklis QC per aspek mutu",
+    "Skor & rekomendasi setuju/revisi",
+    "Selalu shadow — keputusan akhir tetap admin",
+  ],
   promptVersion: 'v1',
   temperature: 0.2,
   maxTokens: 1200,

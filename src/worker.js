@@ -5,24 +5,55 @@
  * worker, dengan penyimpanan D1 (binding DB). Tanpa dependensi.
  *
  * Endpoint:
- *   GET    /                     → dashboard
+ *   GET    /                     → dashboard (login admin bila perlu)
  *   GET    /api/health           → status (tanpa auth)
+ *   POST   /api/auth/login       → login admin {email, password} → cookie sesi
+ *   POST   /api/auth/logout      → hapus sesi
+ *   GET    /api/auth/me          → identitas admin saat ini
+ *   GET    /api/workers          → profil 14 AI worker (fungsi & kemampuan)
+ *   POST   /api/projects         → inisiasi proyek (pilih petugas per tahap)
+ *   GET    /api/projects         → daftar proyek + progres
+ *   GET    /api/projects/:id     → detail proyek (tugas per tahap)
+ *   POST   /api/projects/:id/run-stage  → jalankan satu tahap {stage}
+ *   POST   /api/projects/:id/continue  → setujui QC revisi & lanjut publikasi
+ *   DELETE /api/projects/:id     → hapus proyek + tugasnya
  *   GET    /api/tasks            → daftar tugas
- *   POST   /api/tasks            → buat tugas {title, brief, role, mode, sourceTaskId}
- *   GET    /api/tasks/:id       → detail tugas
- *   PATCH  /api/tasks/:id       → ubah {mode, status} (status=pending mengosongkan hasil)
- *   DELETE /api/tasks/:id       → hapus tugas
- *   POST   /api/tasks/:id/run   → jalankan AI worker untuk tugas
+ *   POST   /api/tasks            → buat tugas lepas {title, brief, role, mode, sourceTaskId}
+ *   GET    /api/tasks/:id        → detail tugas
+ *   PATCH  /api/tasks/:id        → ubah {mode, status}
+ *   DELETE /api/tasks/:id        → hapus tugas
+ *   POST   /api/tasks/:id/run    → jalankan AI worker untuk tugas
  *
- * Bila env.ACCESS_TOKEN disetel, semua /api/tasks* membutuhkan header
- * Authorization: Bearer <token> (dashboard akan meminta token).
+ * Auth: sesi login admin (cookie fa_session) atau Bearer ACCESS_TOKEN
+ * untuk klien programatik. Tanpa ADMIN_PASSWORD → mode terbuka (dev).
  */
 
 import { DASHBOARD_HTML } from './dashboard.js'
 import { AGENT_VERSION } from './provenance.js'
-import { AVAILABLE_ROLES, roleGroups, stageFor } from './executors/index.js'
-import { insertTask, listTasks, getTask, updateTask, deleteTask } from './db.js'
+import { AVAILABLE_ROLES, roleGroups, stageFor, workerProfiles } from './executors/index.js'
+import {
+  insertTask,
+  listTasks,
+  getTask,
+  updateTask,
+  deleteTask,
+  listTasksByProject,
+} from './db.js'
 import { runTask, UserError, SkipTaskError } from './tasks.js'
+import {
+  getAuthState,
+  verifyAdminCredentials,
+  createSessionCookie,
+  clearSessionCookie,
+} from './auth.js'
+import {
+  initiateProject,
+  projectDetail,
+  listProjectSummaries,
+  runStage,
+  continueProject,
+  deleteProject,
+} from './pipeline.js'
 
 export default {
   fetch: (request, env) => handleRequest(request, env),
@@ -33,6 +64,13 @@ const MODES = ['ai', 'shadow', 'human']
 /** Tambahkan metadata tahap produksi pada tugas sebelum dikirim ke klien. */
 function presentTask(task) {
   return { ...task, stage: stageFor(task.role) }
+}
+
+function jsonResponse(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...extraHeaders },
+  })
 }
 
 /** Router utama — diekspor agar dapat diuji langsung di Node. */
@@ -53,19 +91,102 @@ export async function handleRequest(request, env) {
         version: AGENT_VERSION,
         provider: String(env.AI_PROVIDER || 'mock'),
         hasKey: Boolean(env.AI_API_KEY),
+        loginRequired: Boolean(env.ADMIN_PASSWORD),
         roles: AVAILABLE_ROLES,
         roleGroups: roleGroups(),
       })
     }
 
+    // ── auth admin ──
+    if (path === '/api/auth/login' && request.method === 'POST') {
+      const body = await readJson(request)
+      if (!verifyAdminCredentials(body.email, body.password, env)) {
+        return jsonResponse({ error: 'Email atau kata sandi salah.' }, 401)
+      }
+      const cookie = await createSessionCookie(String(env.ADMIN_EMAIL || 'admin@flows.agent'), env)
+      return jsonResponse(
+        { ok: true, email: String(env.ADMIN_EMAIL || 'admin@flows.agent') },
+        200,
+        { 'Set-Cookie': cookie }
+      )
+    }
+    if (path === '/api/auth/logout' && request.method === 'POST') {
+      await requireAuth(request, env)
+      return jsonResponse({ ok: true }, 200, { 'Set-Cookie': clearSessionCookie() })
+    }
+    if (path === '/api/auth/me' && request.method === 'GET') {
+      const auth = await getAuthState(request, env)
+      if (!auth.ok) return jsonResponse({ error: 'Belum login.' }, 401)
+      return jsonResponse({ email: auth.email, via: auth.via })
+    }
+
+    // ── profil AI worker (manajemen petugas) ──
+    if (path === '/api/workers' && request.method === 'GET') {
+      await requireAuth(request, env)
+      const tasks = await listTasks(env.DB, { limit: 1000 })
+      const profil = workerProfiles().map((w) => {
+        const milik = tasks.filter((t) => t.role === w.role)
+        return {
+          ...w,
+          statistik: {
+            total: milik.length,
+            selesai: milik.filter((t) => t.status === 'completed').length,
+            dilewati: milik.filter((t) => t.status === 'skipped').length,
+            pending: milik.filter((t) => t.status === 'pending').length,
+          },
+        }
+      })
+      return jsonResponse({ admin: { jenis: 'manusia', peran: 'Admin' }, workers: profil })
+    }
+
+    // ── proyek (inisiasi & orkestrasi tahap) ──
+    if (path === '/api/projects') {
+      await requireAuth(request, env)
+      if (request.method === 'GET') {
+        return jsonResponse({ projects: await listProjectSummaries(env.DB) })
+      }
+      if (request.method === 'POST') {
+        const body = await readJson(request)
+        const detail = await initiateProject(env.DB, body)
+        return jsonResponse(detail, 201)
+      }
+    }
+
+    const mp = path.match(/^\/api\/projects\/([^/]+)(\/run-stage|\/continue)?$/)
+    if (mp) {
+      await requireAuth(request, env)
+      const id = decodeURIComponent(mp[1])
+      if (mp[2] === '/run-stage' && request.method === 'POST') {
+        const body = await readJson(request)
+        const detail = await runStage(env.DB, env, id, body.stage)
+        if (!detail) return jsonResponse({ error: 'Proyek tidak ditemukan' }, 404)
+        return jsonResponse(detail)
+      }
+      if (mp[2] === '/continue' && request.method === 'POST') {
+        const detail = await continueProject(env.DB, env, id)
+        if (!detail) return jsonResponse({ error: 'Proyek tidak ditemukan' }, 404)
+        return jsonResponse(detail)
+      }
+      if (!mp[2] && request.method === 'GET') {
+        const detail = await projectDetail(env.DB, id)
+        if (!detail) return jsonResponse({ error: 'Proyek tidak ditemukan' }, 404)
+        return jsonResponse(detail)
+      }
+      if (!mp[2] && request.method === 'DELETE') {
+        await deleteProject(env.DB, id)
+        return jsonResponse({ success: true })
+      }
+    }
+
+    // ── tugas (papan lepas + tugas proyek) ──
     if (path === '/api/tasks') {
       if (request.method === 'GET') {
-        requireAuth(request, env)
+        await requireAuth(request, env)
         const tasks = await listTasks(env.DB)
         return jsonResponse({ tasks: tasks.map(presentTask) })
       }
       if (request.method === 'POST') {
-        requireAuth(request, env)
+        await requireAuth(request, env)
         return await createTask(request, env)
       }
     }
@@ -75,21 +196,21 @@ export async function handleRequest(request, env) {
       const id = decodeURIComponent(m[1])
       const isRun = Boolean(m[2])
       if (isRun && request.method === 'POST') {
-        requireAuth(request, env)
+        await requireAuth(request, env)
         return await runOne(id, env)
       }
       if (!isRun && request.method === 'GET') {
-        requireAuth(request, env)
+        await requireAuth(request, env)
         const task = await getTask(env.DB, id)
         if (!task) return jsonResponse({ error: 'Tugas tidak ditemukan' }, 404)
         return jsonResponse({ task: presentTask(task) })
       }
       if (!isRun && request.method === 'PATCH') {
-        requireAuth(request, env)
+        await requireAuth(request, env)
         return await patchTask(id, request, env)
       }
       if (!isRun && request.method === 'DELETE') {
-        requireAuth(request, env)
+        await requireAuth(request, env)
         await deleteTask(env.DB, id)
         return jsonResponse({ success: true })
       }
@@ -98,7 +219,7 @@ export async function handleRequest(request, env) {
     return jsonResponse({ error: 'Endpoint tidak ditemukan' }, 404)
   } catch (err) {
     if (err instanceof AuthError) {
-      return jsonResponse({ error: 'Akses ditolak — kunci akses salah atau belum dikirim.' }, 401)
+      return jsonResponse({ error: 'Akses ditolak — login admin diperlukan.' }, 401)
     }
     if (err instanceof UserError) return jsonResponse({ error: err.message }, 400)
     if (err instanceof SkipTaskError) return jsonResponse({ skipped: err.message }, 200)
@@ -139,6 +260,7 @@ async function createTask(request, env) {
     mode,
     status: 'pending',
     sourceTaskId,
+    projectId: null,
     result: null,
     createdAt: now,
     updatedAt: now,
@@ -192,13 +314,9 @@ async function patchTask(id, request, env) {
   return jsonResponse({ task: presentTask(await getTask(env.DB, id)) })
 }
 
-function requireAuth(request, env) {
-  const token = String(env.ACCESS_TOKEN || '')
-  if (!token) return // mode terbuka (dev lokal)
-  const header = request.headers.get('Authorization') || ''
-  const bearer = header.startsWith('Bearer ') ? header.slice(7) : ''
-  if (bearer === token || request.headers.get('X-Access-Token') === token) return
-  throw new AuthError()
+async function requireAuth(request, env) {
+  const auth = await getAuthState(request, env)
+  if (!auth.ok) throw new AuthError()
 }
 
 class AuthError extends Error {
@@ -214,11 +332,4 @@ async function readJson(request) {
   } catch {
     throw new UserError('Body harus JSON valid.')
   }
-}
-
-function jsonResponse(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8' },
-  })
 }

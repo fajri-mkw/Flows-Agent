@@ -10,6 +10,12 @@ import { SkipTaskError } from './base.js'
 export const audioExecutor = {
   role: 'Audio',
   stage: 1,
+  fungsi: "Merencanakan perekaman audio kegiatan (peralatan & penempatan).",
+  kemampuan: [
+    "Kebutuhan mikrofon (handheld/lavalier/shotgun)",
+    "Redundansi perekam cadangan",
+    "Antisipasi kebisingan lapangan",
+  ],
   promptVersion: 'v1',
   temperature: 0.4,
   maxTokens: 900,

@@ -66,12 +66,14 @@ export function createProviderFromEnv(env) {
 
 /**
  * Jalankan AI worker untuk satu tugas.
- * @param {{db:object, task:object, env:object}} opts
+ * @param {{db:object, task:object, env:object, deps?:{sourceTask:object|null,
+ *   completedTasks:object[]}}} opts — deps opsional menggantikan resolusi
+ *   otomatis (dipakai pipeline agar sumber/review terbatas satu proyek).
  * @returns {Promise<{status:string, result:object|null,
  *   skipped?:string}>} pembaruan yang harus disimpan worker
  * @throws {SkipTaskError} bila konteks kurang (sumber belum ada, dsb.)
  */
-export async function runTask({ db, task, env }) {
+export async function runTask({ db, task, env, deps }) {
   const executor = executorFor(task.role)
   if (!executor) {
     throw new UserError(`Peran "${task.role}" tidak dikenal — pilih peran yang tersedia.`)
@@ -86,11 +88,18 @@ export async function runTask({ db, task, env }) {
     }
   }
 
-  const sourceTask = task.sourceTaskId ? await getTask(db, task.sourceTaskId) : null
-  if (task.sourceTaskId && !sourceTask) {
-    throw new UserError('Tugas sumber tidak ditemukan.')
+  let sourceTask
+  let completedTasks
+  if (deps) {
+    sourceTask = deps.sourceTask || null
+    completedTasks = deps.completedTasks || []
+  } else {
+    sourceTask = task.sourceTaskId ? await getTask(db, task.sourceTaskId) : null
+    if (task.sourceTaskId && !sourceTask) {
+      throw new UserError('Tugas sumber tidak ditemukan.')
+    }
+    completedTasks = await listTasks(db, { status: 'completed', limit: 50 })
   }
-  const completedTasks = await listTasks(db, { status: 'completed', limit: 50 })
 
   const { provider: aiProvider, fellBackToMock } = createProviderFromEnv(env)
   const model = modelFor(task.role, env.AI_MODEL)

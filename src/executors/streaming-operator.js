@@ -11,6 +11,12 @@ import { SkipTaskError } from './base.js'
 export const streamingOperatorExecutor = {
   role: 'StreamingOperator',
   stage: 2,
+  fungsi: "Menyiapkan pengumuman & ceklis teknis siaran streaming.",
+  kemampuan: [
+    "Draf pengumuman siaran",
+    "Ceklis kamera/audio/jaringan/rehearsal",
+    "Tautan URL tetap dikelola manusia",
+  ],
   promptVersion: 'v1',
   temperature: 0.5,
   maxTokens: 900,

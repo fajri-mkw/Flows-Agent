@@ -1,27 +1,17 @@
 /**
- * helpers.js — utilitas pengujian: D1 palsu berbasis Map.
+ * helpers.js — utilitas pengujian: D1 palsu generik berbasis Map.
  *
- * Mengimplementasikan subset API D1 (prepare/bind/first/all/run) yang
- * dipakai src/db.js — cukup untuk menguji worker tanpa Cloudflare.
+ * Mengimplementasikan subset API D1 (prepare/bind/first/all/run) untuk
+ * tabel tasks & projects — dipakai src/db.js, cukup untuk menguji worker
+ * & pipeline tanpa Cloudflare.
  */
 
 export function createFakeD1() {
   /** @type {Map<string, Record<string, any>>} */
-  const rows = new Map()
+  const tables = { tasks: new Map(), projects: new Map() }
 
-  function insertRow(args) {
-    const [id, title, brief, role, mode, status, sourceTaskId, result, createdAt, updatedAt] = args
-    rows.set(id, {
-      id, title, brief, role, mode, status,
-      source_task_id: sourceTaskId,
-      result, created_at: createdAt, updated_at: updatedAt,
-    })
-  }
-
-  function parseUpdateSets(sql) {
-    // "UPDATE tasks SET status = ?, result = ?, updated_at = ? WHERE id = ?"
-    const setPart = sql.match(/SET (.+) WHERE /)?.[1] || ''
-    return setPart.split(', ').map((s) => s.split(' = ')[0])
+  function tableOf(sql) {
+    return sql.match(/(?:FROM|INTO|UPDATE) (tasks|projects)/)?.[1] || null
   }
 
   function makeStmt(sql) {
@@ -38,56 +28,84 @@ export function createFakeD1() {
         return { results: selectRows(sql, args) }
       },
       async run() {
-        if (sql.startsWith('INSERT INTO tasks')) {
-          insertRow(args)
-          return { success: true }
-        }
-        if (sql.startsWith('UPDATE tasks')) {
-          const cols = parseUpdateSets(sql)
-          // argumen terakhir = id
-          const id = args[args.length - 1]
-          const row = rows.get(id)
-          if (!row) return { success: true }
-          const values = args.slice(0, -1)
-          cols.forEach((c, i) => {
-            row[c] = values[i] !== undefined ? values[i] : row[c]
-          })
-          return { success: true }
-        }
-        if (sql.startsWith('DELETE FROM tasks')) {
-          rows.delete(args[0])
-          return { success: true }
-        }
-        throw new Error('SQL tidak dikenali: ' + sql)
+        return { success: runMutation(sql, args) }
       },
     }
     return stmt
   }
 
-  function selectRows(sql, args) {
-    if (sql.includes('WHERE status = ?')) {
-      return [...rows.values()]
-        .filter((r) => r.status === args[0])
-        .sort((a, b) => b.created_at - a.created_at)
-        .slice(0, args[1])
+  function runMutation(sql, args) {
+    const table = tableOf(sql)
+    const rows = tables[table]
+
+    if (sql.startsWith('INSERT INTO')) {
+      const cols = sql.match(/\(([^)]+)\)\s*VALUES/)[1].split(',').map((s) => s.trim())
+      const row = {}
+      cols.forEach((c, i) => {
+        row[c] = args[i]
+      })
+      rows.set(row.id, row)
+      return true
     }
-    if (sql.startsWith('SELECT * FROM tasks WHERE id = ?')) {
+    if (sql.startsWith('UPDATE')) {
+      // "UPDATE t SET a = ?, b = ? WHERE id = ?"
+      const sets = sql.match(/SET (.+) WHERE /)[1].split(', ').map((s) => s.split(' = ')[0])
+      const id = args[args.length - 1]
+      const row = rows.get(id)
+      if (!row) return true
+      sets.forEach((c, i) => {
+        row[c] = args[i] !== undefined ? args[i] : row[c]
+      })
+      return true
+    }
+    if (sql.startsWith('DELETE FROM')) {
+      if (sql.includes('WHERE project_id = ?')) {
+        for (const [id, row] of rows) if (row.project_id === args[0]) rows.delete(id)
+        return true
+      }
+      rows.delete(args[0])
+      return true
+    }
+    throw new Error('SQL tidak dikenali: ' + sql)
+  }
+
+  function selectRows(sql, args) {
+    const table = tableOf(sql)
+    const rows = tables[table]
+    let hasil = [...rows.values()]
+
+    if (sql.includes('WHERE id = ?')) {
       const r = rows.get(args[0])
       return r ? [r] : []
     }
-    // daftar terbaru
-    return [...rows.values()].sort((a, b) => b.created_at - a.created_at).slice(0, args[0])
+    if (sql.includes('WHERE project_id = ?')) {
+      hasil = hasil.filter((r) => r.project_id === args[0])
+    } else if (sql.includes('WHERE status = ?')) {
+      hasil = hasil.filter((r) => r.status === args[0])
+    }
+
+    if (sql.includes('ORDER BY created_at DESC')) {
+      hasil.sort((a, b) => b.created_at - a.created_at)
+    } else if (sql.includes('ORDER BY created_at ASC')) {
+      hasil.sort((a, b) => a.created_at - b.created_at)
+    }
+
+    if (sql.includes('LIMIT ?')) {
+      hasil = hasil.slice(0, args[args.length - 1])
+    }
+    return hasil
   }
 
   return {
     prepare(sql) {
       return makeStmt(sql)
     },
-    _rows: rows, // untuk inspeksi tes
+    _tables: tables, // untuk inspeksi tes
+    _rows: tables.tasks, // kompatibilitas dengan tes lama
   }
 }
 
-/** Env worker standar untuk pengujian (provider mock, tanpa token). */
+/** Env worker standar untuk pengujian (provider mock, mode terbuka). */
 export function testEnv(over = {}) {
   return {
     DB: over.DB || createFakeD1(),
@@ -97,6 +115,19 @@ export function testEnv(over = {}) {
     AI_MODEL: '',
     ACCESS_TOKEN: '',
     ALLOW_REVIEWER_AI: '',
+    ADMIN_EMAIL: '',
+    ADMIN_PASSWORD: '',
+    SESSION_SECRET: '',
     ...over,
   }
+}
+
+/** Env dengan login admin aktif (untuk uji auth). */
+export function testEnvAdmin(over = {}) {
+  return testEnv({
+    ADMIN_EMAIL: 'admin@uji.id',
+    ADMIN_PASSWORD: 'rahasia-uji',
+    SESSION_SECRET: 'kunci-sesi-uji',
+    ...over,
+  })
 }

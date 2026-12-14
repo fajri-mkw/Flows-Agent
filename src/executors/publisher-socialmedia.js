@@ -11,6 +11,12 @@ import { SkipTaskError } from './base.js'
 export const publisherSocialMediaExecutor = {
   role: 'PublisherSocialMedia',
   stage: 5,
+  fungsi: "Menyiapkan caption & jadwal publikasi sosial media.",
+  kemampuan: [
+    "Caption publikasi ringkas",
+    "Rekomendasi waktu unggah terbaik",
+    "Hashtag pendukung jangkauan",
+  ],
   promptVersion: 'v1',
   temperature: 0.6,
   maxTokens: 800,

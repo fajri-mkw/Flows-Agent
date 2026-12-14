@@ -11,6 +11,12 @@ import { SkipTaskError } from './base.js'
 export const publisherWebExecutor = {
   role: 'PublisherWeb',
   stage: 5,
+  fungsi: "Menyiapkan metadata publikasi web (SEO).",
+  kemampuan: [
+    "Judul halaman maks 70 karakter",
+    "Deskripsi meta maks 160 karakter",
+    "Kata kunci pencarian",
+  ],
   promptVersion: 'v1',
   temperature: 0.4,
   maxTokens: 800,

@@ -10,6 +10,7 @@ import { SkipTaskError } from './base.js'
 
 export const editorWebExecutor = {
   role: 'EditorWebArticle',
+  stage: 2,
   promptVersion: 'v1',
   temperature: 0.3,
   maxTokens: 3000,

@@ -10,6 +10,7 @@ import { SkipTaskError } from './base.js'
 
 export const editorSosmedExecutor = {
   role: 'EditorTemplateSosialMedia',
+  stage: 3,
   promptVersion: 'v1',
   temperature: 0.6,
   maxTokens: 800,

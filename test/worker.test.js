@@ -33,7 +33,35 @@ test('worker: GET /api/health terbuka tanpa auth', async () => {
   assert.equal(status, 200)
   assert.equal(data.ok, true)
   assert.equal(data.agent, 'flows-agent')
-  assert.deepEqual(data.roles, ['Reporter', 'EditorWebArticle', 'EditorTemplateSosialMedia', 'Reviewer'])
+  assert.equal(data.roles.length, 14)
+  assert.ok(data.roles.includes('Photographer'))
+  assert.ok(data.roles.includes('PublisherSocialMedia'))
+  // pengelompokan per tahap untuk dropdown dashboard
+  assert.equal(data.roleGroups.length, 5)
+  assert.deepEqual(data.roleGroups[0], {
+    tahap: 1, nama: 'Produksi',
+    roles: ['Reporter', 'Photographer', 'Videographer', 'Audio', 'GraphicDesigner'],
+  })
+})
+
+test('worker: tugas membawa metadata tahap produksinya', async () => {
+  const env = testEnv()
+  const created = await json(await handleRequest(req('POST', '/api/tasks', {
+    title: 'Kover dokumentasi kegiatan',
+    brief: 'Pengambilan foto dan video kegiatan.',
+    role: 'Photographer',
+    mode: 'ai',
+  }), env))
+  assert.equal(created.status, 201)
+  assert.deepEqual(created.data.task.stage, { tahap: 1, nama: 'Produksi' })
+  const id = created.data.task.id
+  const run = await json(await handleRequest(req('POST', `/api/tasks/${id}/run`), env))
+  assert.equal(run.data.task.status, 'completed')
+  assert.deepEqual(run.data.task.stage, { tahap: 1, nama: 'Produksi' })
+  assert.ok(run.data.task.result.shotList.length >= 3)
+  // detail juga membawa tahap
+  const detail = await json(await handleRequest(req('GET', `/api/tasks/${id}`), env))
+  assert.deepEqual(detail.data.task.stage, { tahap: 1, nama: 'Produksi' })
 })
 
 test('worker: siklus penuh — buat → daftar → jalankan ai → detail', async () => {

@@ -2,7 +2,7 @@
 
 **Papan tugas mandiri dengan AI worker per peran** — satu Cloudflare Worker + D1, dashboard web bawaan, dan tiga mode operasi `ai` / `shadow` / `human`. Tanpa dependensi runtime sama sekali (tidak ada `npm install` untuk menjalankan).
 
-Buat tugas (judul + brief), pilih AI worker-nya, lalu jalankan: Reporter menyusun naskah berita, Editor Web menyunting, Editor Sosial Media menulis caption, Reviewer menyiapkan ceklis QC. Setiap hasil membawa *provenance* — model apa, mode apa, kapan dibuat.
+**14 AI worker untuk seluruh 5 tahap alur produksi kehumasan**: Reporter menyusun naskah, Photographer menyiapkan shot list foto, Editor Video menyusun outline editing, Reviewer menyiapkan ceklis QC, hingga Publisher menulis metadata publikasi. Setiap hasil membawa *provenance* — model apa, mode apa, kapan dibuat.
 
 ![Diagram arsitektur](docs/diagram-arsitektur.png)
 
@@ -16,14 +16,26 @@ Buat tugas (judul + brief), pilih AI worker-nya, lalu jalankan: Reporter menyusu
 
 **Pengaman editorial**: Reviewer selalu dipaksa `shadow` (hanya rekomendasi QC) kecuali `ALLOW_REVIEWER_AI` disetel eksplisit — keputusan akhir tetap milik manusia.
 
-## AI worker (peran) & model
+## AI worker (peran) & model — 14 peran, 5 tahap
 
-| Peran | Kerja | Model default |
-| --- | --- | --- |
-| Reporter | Draf naskah berita dari judul + brief | `glm-4.6` |
-| EditorWebArticle | Menyunting naskah dari tugas sumber (hasil Reporter) | `glm-4.6` |
-| EditorTemplateSosialMedia | Caption + hashtag dari brief/naskah | `glm-4.6` |
-| Reviewer | Ceklis QC + rekomendasi atas tugas-tugas selesai | `glm-4.6` |
+Setiap peran menyiapkan **draf untuk petugas tahapnya** — eksekusi lapangan dan unggahan tetap milik manusia. Tugas juga membawa metadata `stage` (tahap produksinya), dan dropdown peran di dashboard dikelompokkan per tahap.
+
+| Tahap | Peran | Draf yang disiapkan AI | Model |
+| --- | --- | --- | --- |
+| **1 — Produksi** | Reporter | Naskah berita (judul + naskah) | `glm-4.6` |
+| | Photographer | Shot list foto (6-10 bidangan + catatan teknis) | `glm-4.6` |
+| | Videographer | Shot list video + durasi target | `glm-4.6` |
+| | Audio | Kebutuhan peralatan & penempatan mikrofon | `glm-4.6` |
+| | GraphicDesigner | Konsep desain, elemen visual, ukuran output | `glm-4.6` |
+| **2 — Pasca Produksi** | EditorVideo | Outline editing (urutan segmen + b-roll) | `glm-4.6` |
+| | EditorWebArticle | Naskah tersunting dari tugas sumber (wajib sumber ber-naskah) | `glm-4.6` |
+| | EditorFoto | Urutan seleksi foto + panduan pemrosesan | `glm-4.6` |
+| | StreamingOperator | Pengumuman siaran + ceklis teknis streaming | `glm-4.6` |
+| | PodcastOperator | Judul + deskripsi episode podcast/YouTube | `glm-4.6` |
+| **3 — Finalization** | EditorTemplateSosialMedia | Caption + hashtag dari brief/naskah | `glm-4.6` |
+| **4 — Review** | Reviewer | Ceklis QC + rekomendasi atas tugas selesai | `glm-4.6` |
+| **5 — Publikasi** | PublisherWeb | Metadata web (judul SEO, deskripsi, kata kunci) | `glm-4.6` |
+| | PublisherSocialMedia | Caption publikasi + waktu unggah terbaik + hashtag | `glm-4.6` |
 
 Penyedia AI lewat endpoint **OpenAI-compatible**: `zai` (Z.ai GLM, bawaan), `openai`, atau `custom` (Ollama, OpenRouter, dsb. via `AI_BASE_URL`). Tanpa `AI_API_KEY`, worker otomatis memakai penyedia `mock` — draf placeholder tanpa biaya, aman untuk mencoba alur.
 
@@ -94,7 +106,7 @@ Hasil selalu berprovenance:
 {
   "judul": "...", "naskah": "...",
   "aiGenerated": {
-    "agent": "flows-agent", "agentVersion": "2.0.0", "role": "Reporter",
+    "agent": "flows-agent", "agentVersion": "2.1.0", "role": "Reporter",
     "model": "glm-4.6", "provider": "zai", "mode": "shadow",
     "promptVersion": "v1", "generatedAt": "2026-12-14T09:00:00.000Z"
   }
@@ -104,7 +116,7 @@ Hasil selalu berprovenance:
 ## Pengujian
 
 ```bash
-npm test        # 42 pengujian: executor, mode & pengaman, provider, worker API (D1 palsu)
+npm test        # 49 pengujian: 14 executor, mode & pengaman, provider, worker API (D1 palsu)
 npm run live:check   # uji hidup terhadap BASE_URL nyata (lihat scripts/live-check.mjs)
 ```
 
@@ -127,9 +139,9 @@ Semua logika diuji di Node tanpa Cloudflare — `handleRequest` worker diekspor 
 │   ├── tasks.js         Resolusi mode + pengaman Reviewer + alur eksekusi
 │   ├── db.js            Akses D1 (tabel tasks)
 │   ├── provenance.js    Tanda "dihasilkan AI" pada setiap hasil
-│   ├── executors/       Reporter · EditorWeb · EditorSosmed · Reviewer
+│   ├── executors/       14 AI worker: 5 tahap Produksi → Pasca Produksi → Finalization → Review → Publikasi
 │   └── providers/       OpenAI-compatible (zai/openai/custom) + mock
-├── test/                42 pengujian node:test (termasuk D1 palsu)
+├── test/                49 pengujian node:test (termasuk D1 palsu)
 ├── scripts/live-check.mjs   Uji hidup terhadap deployment
 ├── schema.sql           Skema D1
 └── wrangler.jsonc       Konfigurasi deploy
@@ -138,9 +150,10 @@ Semua logika diuji di Node tanpa Cloudflare — `handleRequest` worker diekspor 
 ## Peta jalan
 
 - [x] v2.0 — worker mandiri: dashboard + REST API + 4 AI worker + mode ai/shadow/human + provenance
-- [ ] v2.1 — peran foto/video (model visi `glm-4.6v`)
-- [ ] v2.2 — alur berantai otomatis (naskah → sunting → caption)
-- [ ] v2.3 — ekspor hasil & statistik mutu per peran
+- [x] v2.1 — 14 AI worker untuk seluruh 5 tahap produksi + metadata tahap pada tugas
+- [ ] v2.2 — peran visi (analisis foto/video, model `glm-4.6v`)
+- [ ] v2.3 — alur berantai otomatis (naskah → sunting → caption → publikasi)
+- [ ] v2.4 — ekspor hasil & statistik mutu per peran
 
 ## Lisensi
 

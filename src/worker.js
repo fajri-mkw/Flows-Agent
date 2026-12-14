@@ -20,7 +20,7 @@
 
 import { DASHBOARD_HTML } from './dashboard.js'
 import { AGENT_VERSION } from './provenance.js'
-import { AVAILABLE_ROLES } from './executors/index.js'
+import { AVAILABLE_ROLES, roleGroups, stageFor } from './executors/index.js'
 import { insertTask, listTasks, getTask, updateTask, deleteTask } from './db.js'
 import { runTask, UserError, SkipTaskError } from './tasks.js'
 
@@ -29,6 +29,11 @@ export default {
 }
 
 const MODES = ['ai', 'shadow', 'human']
+
+/** Tambahkan metadata tahap produksi pada tugas sebelum dikirim ke klien. */
+function presentTask(task) {
+  return { ...task, stage: stageFor(task.role) }
+}
 
 /** Router utama — diekspor agar dapat diuji langsung di Node. */
 export async function handleRequest(request, env) {
@@ -49,13 +54,15 @@ export async function handleRequest(request, env) {
         provider: String(env.AI_PROVIDER || 'mock'),
         hasKey: Boolean(env.AI_API_KEY),
         roles: AVAILABLE_ROLES,
+        roleGroups: roleGroups(),
       })
     }
 
     if (path === '/api/tasks') {
       if (request.method === 'GET') {
         requireAuth(request, env)
-        return jsonResponse({ tasks: await listTasks(env.DB) })
+        const tasks = await listTasks(env.DB)
+        return jsonResponse({ tasks: tasks.map(presentTask) })
       }
       if (request.method === 'POST') {
         requireAuth(request, env)
@@ -75,7 +82,7 @@ export async function handleRequest(request, env) {
         requireAuth(request, env)
         const task = await getTask(env.DB, id)
         if (!task) return jsonResponse({ error: 'Tugas tidak ditemukan' }, 404)
-        return jsonResponse({ task })
+        return jsonResponse({ task: presentTask(task) })
       }
       if (!isRun && request.method === 'PATCH') {
         requireAuth(request, env)
@@ -137,7 +144,7 @@ async function createTask(request, env) {
     updatedAt: now,
   }
   await insertTask(env.DB, task)
-  return jsonResponse({ task }, 201)
+  return jsonResponse({ task: presentTask(task) }, 201)
 }
 
 async function runOne(id, env) {
@@ -146,11 +153,11 @@ async function runOne(id, env) {
 
   const update = await runTask({ db: env.DB, task, env })
   if (update.skipped) {
-    return jsonResponse({ task, skipped: update.skipped })
+    return jsonResponse({ task: presentTask(task), skipped: update.skipped })
   }
   await updateTask(env.DB, id, { status: update.status, result: update.result })
   const updated = await getTask(env.DB, id)
-  return jsonResponse({ task: updated })
+  return jsonResponse({ task: presentTask(updated) })
 }
 
 async function patchTask(id, request, env) {
@@ -182,7 +189,7 @@ async function patchTask(id, request, env) {
   }
 
   await updateTask(env.DB, id, fields)
-  return jsonResponse({ task: await getTask(env.DB, id) })
+  return jsonResponse({ task: presentTask(await getTask(env.DB, id)) })
 }
 
 function requireAuth(request, env) {

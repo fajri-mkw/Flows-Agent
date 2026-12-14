@@ -9,6 +9,7 @@ import { SkipTaskError } from './base.js'
 
 export const reporterExecutor = {
   role: 'Reporter',
+  stage: 1,
   promptVersion: 'v1',
   temperature: 0.5,
   maxTokens: 2000,

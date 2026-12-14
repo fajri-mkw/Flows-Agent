@@ -81,6 +81,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   .badge.st-pending { color: var(--warn); }
   .badge.st-completed { color: var(--ok); border-color: var(--ok); }
   .badge.st-failed { color: var(--bad); border-color: var(--bad); }
+  .badge.stage { color: #7fb3d5; border-color: #3d5a80; }
+  .ulist { margin: 0.2rem 0 0.4rem; padding-left: 1.2rem; }
+  .ulist li { margin-bottom: 0.15rem; }
   .task h3 { margin: 0; font-size: 1rem; }
   .brief { color: var(--muted); font-size: 0.86rem; margin: 0; white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .result { border-top: 1px dashed var(--line); padding-top: 0.55rem; font-size: 0.88rem; }
@@ -141,7 +144,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
       </div>
       <label>Tugas sumber (opsional — untuk editor &amp; reviewer)
         <select id="inSource"><option value="">— tanpa sumber —</option></select>
-        <div class="src-label" id="srcHint">Editor Web butuh sumber ber-naskah (mis. hasil Reporter).</div>
+        <div class="src-label" id="srcHint">Editor Web wajib memakai sumber ber-naskah (mis. hasil Reporter); peran lain boleh memakai sumber sebagai konteks tambahan.</div>
       </label>
       <button class="primary" type="submit">+ Tambahkan tugas</button>
     </form>
@@ -212,41 +215,93 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
       el.innerHTML = 'penyedia: <b>' + esc(h.provider) + '</b> · v' + esc(h.version)
     }
     var sel = $('#inRole')
-    ;(h.roles || []).forEach(function (r) {
-      var o = document.createElement('option')
-      o.value = r; o.textContent = r
-      sel.appendChild(o)
-    })
+    if (h.roleGroups && h.roleGroups.length) {
+      h.roleGroups.forEach(function (g) {
+        if (!g.roles || !g.roles.length) return
+        var og = document.createElement('optgroup')
+        og.setAttribute('label', 'Tahap ' + g.tahap + ' — ' + g.nama)
+        g.roles.forEach(function (r) {
+          var o = document.createElement('option')
+          o.value = r; o.textContent = r
+          og.appendChild(o)
+        })
+        sel.appendChild(og)
+      })
+    } else {
+      (h.roles || []).forEach(function (r) {
+        var o = document.createElement('option')
+        o.value = r; o.textContent = r
+        sel.appendChild(o)
+      })
+    }
   }).catch(function () {
     $('#pillStatus').textContent = 'worker tidak merespons'
   })
 
   // ── render ──
+  var FIELD_LABELS = {
+    judul: 'Judul', naskah: 'Naskah', caption: 'Caption',
+    hashtags: 'Hashtag', hashtag: 'Hashtag',
+    ringkasanPerubahan: 'Ringkasan perubahan', qc: 'QC',
+    slotFoto: 'Kebutuhan foto', catatan: 'Catatan',
+    shotList: 'Daftar bidangan (shot list)', durasiTarget: 'Durasi target',
+    catatanTeknis: 'Catatan teknis', kebutuhanAudio: 'Kebutuhan audio',
+    konsepDesain: 'Konsep desain', elemenVisual: 'Elemen visual',
+    ukuranOutput: 'Ukuran output', outlineEditing: 'Outline editing',
+    urutanSeleksi: 'Urutan seleksi', catatanEditing: 'Catatan editing',
+    pengumumanStreaming: 'Pengumuman streaming', checklistSiaran: 'Ceklis siaran',
+    judulEpisode: 'Judul episode', deskripsi: 'Deskripsi',
+    metaJudul: 'Judul (SEO)', metaDeskripsi: 'Deskripsi (SEO)',
+    kataKunci: 'Kata kunci', captionPublikasi: 'Caption publikasi',
+    waktuTerbaik: 'Waktu unggah terbaik',
+  }
+  var HEADING_KEYS = ['judul', 'judulEpisode', 'metaJudul']
+  var CHIP_KEYS = ['hashtags', 'hashtag']
+
+  function renderQc(qc) {
+    var out = [
+      '<p><b>QC:</b> skor ' + (qc.skor == null ? '-' : esc(qc.skor)) +
+      ' · rekomendasi <b>' + esc(qc.rekomendasi) + '</b></p>',
+      '<ul class="ulist">' + (qc.checklist || []).map(function (c) {
+        return '<li>' + (c.lulus ? '✅' : '⚠️') + ' <b>' + esc(c.item) + '</b> — ' + esc(c.catatan || '') + '</li>'
+      }).join('') + '</ul>',
+    ]
+    if (qc.alasan) out.push('<p class="meta">' + esc(qc.alasan) + '</p>')
+    return out.join('')
+  }
+
   function renderResult(t) {
     var r = t.result
     if (!r) return ''
     var out = []
-    var isDraft = Boolean(r.draft)
-    if (isDraft) out.push('<div class="draft-label">✍ Draf AI (shadow) — perlu tinjauan manusia</div>')
+    if (r.draft) out.push('<div class="draft-label">✍ Draf AI (shadow) — perlu tinjauan manusia</div>')
     if (r.completedBy === 'human') out.push('<div class="draft-label">✓ Diselesaikan manusia</div>')
-    if (r.judul) out.push('<p class="judul">' + esc(r.judul) + '</p>')
-    if (r.naskah) out.push('<p class="isi">' + esc(r.naskah) + '</p>')
-    if (r.caption) out.push('<p class="isi">' + esc(r.caption) + '</p>')
-    if (r.hashtags && r.hashtags.length) {
-      out.push('<div class="chips">' + r.hashtags.map(function (h) { return '<span>' + esc(h) + '</span>' }).join('') + '</div>')
+
+    // judul utama (bila ada) tampil sebagai heading
+    var headingKey = null
+    for (var i = 0; i < HEADING_KEYS.length; i++) {
+      if (r[HEADING_KEYS[i]]) { headingKey = HEADING_KEYS[i]; break }
     }
-    if (r.ringkasanPerubahan) out.push('<p class="meta">Suntingan: ' + esc(r.ringkasanPerubahan) + '</p>')
-    if (r.qc) {
-      out.push('<p><b>QC:</b> skor ' + (r.qc.skor == null ? '-' : esc(r.qc.skor)) +
-        ' · rekomendasi <b>' + esc(r.qc.rekomendasi) + '</b></p>')
-      out.push('<ul style="margin:0.2rem 0;padding-left:1.1rem">' +
-        (r.qc.checklist || []).map(function (c) {
-          return '<li>' + (c.lulus ? '✅' : '⚠️') + ' <b>' + esc(c.item) + '</b> — ' + esc(c.catatan || '') + '</li>'
-        }).join('') + '</ul>')
-      if (r.qc.alasan) out.push('<p class="meta">' + esc(r.qc.alasan) + '</p>')
-    }
-    if (r.slotFoto) out.push('<p class="meta">' + esc(r.slotFoto) + '</p>')
-    if (r.catatan) out.push('<p class="meta">' + esc(r.catatan) + '</p>')
+    if (headingKey) out.push('<p class="judul">' + esc(r[headingKey]) + '</p>')
+
+    // sisa bidang, urut sesuai FIELD_LABELS; array → daftar/chips
+    Object.keys(FIELD_LABELS).forEach(function (k) {
+      if (k === headingKey || r[k] === undefined || r[k] === null || r[k] === '') return
+      if (k === 'qc') { out.push(renderQc(r.qc)); return }
+      var label = FIELD_LABELS[k]
+      var v = r[k]
+      if (Array.isArray(v)) {
+        if (CHIP_KEYS.indexOf(k) >= 0) {
+          out.push('<div class="chips">' + v.map(function (x) { return '<span>' + esc(x) + '</span>' }).join('') + '</div>')
+        } else {
+          out.push('<p class="meta"><b>' + esc(label) + '</b></p><ul class="ulist">' +
+            v.map(function (x) { return '<li>' + esc(x) + '</li>' }).join('') + '</ul>')
+        }
+      } else {
+        out.push('<p class="isi"><b>' + esc(label) + ':</b> ' + esc(v) + '</p>')
+      }
+    })
+
     if (r.aiGenerated) {
       var p = r.aiGenerated
       out.push('<details class="prov"><summary>Provenance: ' + esc(p.model) + ' (' + esc(p.mode) + ')</summary><pre>' +
@@ -261,6 +316,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     var src = t.sourceTaskId
       ? '<span class="badge">sumber: ' + esc(t.sourceTaskId.slice(0, 8)) + '…</span>'
       : ''
+    var stageBadge = t.stage
+      ? '<span class="badge stage">Tahap ' + esc(t.stage.tahap) + ' · ' + esc(t.stage.nama) + '</span>'
+      : ''
     var actions = []
     if (t.status === 'pending') {
       actions.push('<button data-run="' + esc(t.id) + '">▶ Jalankan AI</button>')
@@ -272,6 +330,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     return '<article class="card task" id="task-' + esc(t.id) + '">' +
       '<div class="badges">' +
         '<span class="badge role">' + esc(t.role) + '</span>' +
+        stageBadge +
         '<span class="badge ' + modeCls + '">' + esc(t.mode) + '</span>' +
         '<span class="badge ' + stCls + '">' + esc(t.status) + '</span>' + src +
       '</div>' +

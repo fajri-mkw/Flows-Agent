@@ -12,6 +12,7 @@ import { SkipTaskError } from './base.js'
 
 export const reviewerExecutor = {
   role: 'Reviewer',
+  stage: 4,
   promptVersion: 'v1',
   temperature: 0.2,
   maxTokens: 1200,

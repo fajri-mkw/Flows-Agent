@@ -1,0 +1,18 @@
+# Contoh .dev.vars — untuk `wrangler dev` LOKAL saja (jangan pernah commit).
+# Salin menjadi .dev.vars lalu isi.
+
+# Penyedia AI: mock (draf placeholder, tanpa biaya) atau openai-compatible
+AI_PROVIDER=mock
+
+# Bila openai-compatible: kunci API dan base URL endpoint
+AI_API_KEY=
+AI_BASE_URL=https://api.z.ai/api/paas/v4
+
+# Model global (kosongkan → pakai default per peran dari kode)
+AI_MODEL=
+
+# Kunci akses API & dashboard (kosongkan untuk mode terbuka saat dev lokal)
+ACCESS_TOKEN=
+
+# Izinkan Reviewer dieksekusi mode ai (default: tidak — keputusan tetap manusia)
+ALLOW_REVIEWER_AI=false

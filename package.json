@@ -1,0 +1,30 @@
+{
+  "name": "flows-agent",
+  "version": "2.0.0",
+  "description": "Flows Agent — papan tugas mandiri dengan AI worker per peran (mode ai/shadow/human) di atas Cloudflare Workers + D1. Tanpa dependensi runtime.",
+  "type": "module",
+  "private": false,
+  "license": "MIT",
+  "author": "fajri-mkw",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fajri-mkw/Flows-Agent"
+  },
+  "keywords": [
+    "cloudflare-workers",
+    "d1",
+    "ai-agents",
+    "task-board"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "db:init": "npx wrangler d1 execute flows-agent-db --remote --file=./schema.sql",
+    "db:init:local": "npx wrangler d1 execute flows-agent-db --local --file=./schema.sql",
+    "live:check": "node scripts/live-check.mjs"
+  }
+}

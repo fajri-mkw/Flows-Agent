@@ -1,0 +1,16 @@
+# Dependensi — proyek ini tanpa dependensi runtime maupun devDependencies
+node_modules/
+.wrangler/
+
+# Rahasia & lingkungan lokal — JANGAN pernah commit
+.env
+.env.*
+.dev.vars
+
+# State lokal
+data/
+*.log
+
+# Editor / OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,25 @@
+{
+  // Flows Agent — worker mandiri di Cloudflare Workers
+  // Konfigurasi untuk `wrangler dev` / `wrangler deploy`.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "flows-agent",
+  "main": "src/worker.js",
+  "compatibility_date": "2024-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    // mock = draf placeholder tanpa biaya (aman untuk percobaan).
+    // Ganti "openai-compatible" + setel secret AI_API_KEY untuk AI nyata.
+    "AI_PROVIDER": "mock",
+    // Base URL penyedia OpenAI-compatible (dipakai bila AI_PROVIDER diisi).
+    "AI_BASE_URL": "https://api.z.ai/api/paas/v4",
+    // Model global (kosongkan untuk memakai default per peran di kode).
+    "AI_MODEL": ""
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "flows-agent-db",
+      "database_id": "AKAN-DIISI-SAAT-SETUP"
+    }
+  ]
+}

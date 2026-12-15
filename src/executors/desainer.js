@@ -21,7 +21,7 @@ export const desainerExecutor = {
     'Judul & teks promosi siap pakai',
     'Palet warna + spesifikasi ukuran',
   ],
-  manusia: 'Mengumpulkan bahan (logo, foto, teks acuan) di lapangan; eksekusi di software desain tetap manusia.',
+  manusia: 'Manajer mengunggah bahan desain (logo/teks/foto acuan); eksekusi di software desain tetap manusia.',
   promptVersion: 'v1',
   temperature: 0.5,
   maxTokens: 2000,
@@ -32,7 +32,7 @@ export const desainerExecutor = {
     if (bahan.length === 0) {
       if (task.projectId) {
         throw new SkipTaskError(
-          'Belum ada bahan desain dari petugas lapangan — DesainerGrafis tidak punya bahan untuk diproses.'
+          'Bahan desain belum diunggah manajer — DesainerGrafis tidak punya bahan untuk diproses.'
         )
       }
       if (!brief) {
@@ -44,7 +44,7 @@ export const desainerExecutor = {
       brief,
       daftarBahan: bahan.map(
         (m) =>
-          `${m.namaFile} — petugas: ${m.petugasLapangan}` +
+          `${m.namaFile} — diunggah: ${m.diunggahOleh || 'manajer'}` +
           (m.keterangan ? ` — catatan: ${m.keterangan}` : '')
       ),
     }

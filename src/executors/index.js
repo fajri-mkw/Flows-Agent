@@ -1,41 +1,53 @@
 /**
  * executors/index.js — registry AI worker (peran) + metadata tahap.
  *
- * Arsitektur v4 — pembagian peran berdasar SPESIALISASI PRODUKSI:
- *  - Tahap 1 Pengumpulan Bahan: PETUGAS LAPANGAN (manusia) menyediakan
- *    bahan mentah — audio, foto, video, bahan desain.
- *  - Tahap 2 Produksi: AI SPESIALIS mengolah bahan mentah menjadi produk
- *    jadi (audio→teks, foto→siap publish, video→teredit Short+panjang,
- *    bahan desain→flayer/spanduk).
- *  - Tahap 3 Review: AI Reviewer merekomendasikan QC — keputusan manusia.
- *  - Tahap 4 Publikasi: admin (manusia) mengunggah produk jadi.
+ * Arsitektur v5 — web asisten produksi berbasis AI worker di setiap tahap:
+ *  - Tahap 1 Inisiasi & Bahan: MANAJER (manusia) menentukan jenis bahan +
+ *    unggah bahan mentah, lalu AI KuratorBahan menyusun rencana produksi.
+ *  - Tahap 2 Produksi: AI SPESIALIS sesuai jenis bahan mengolah bahan
+ *    mentah menjadi produk (audio→teks, foto→siap publish, video→teredit,
+ *    bahan→flayer/spanduk).
+ *  - Tahap 3 Pasca Produksi: AI EditorKonten menyunting produk menjadi
+ *    konten final siap tayang.
+ *  - Tahap 4 Review: AI Reviewer merekomendasikan QC — keputusan manajer.
+ *  - Tahap 5 Publikasi: AI Publisher mengemas paket siap unggah.
  */
 
+import { kuratorBahanExecutor } from './kurator-bahan.js'
 import { transkriptorExecutor } from './transkriptor.js'
 import { editorFotoExecutor } from './editor-foto.js'
 import { editorVideoExecutor } from './editor-video.js'
 import { desainerExecutor } from './desainer.js'
+import { editorKontenExecutor } from './editor-konten.js'
 import { reviewerExecutor } from './reviewer.js'
+import { publisherExecutor } from './publisher.js'
 
 export const EXECUTORS = {
-  // Tahap 2 — Produksi (AI spesialis; Tahap 1 dikerjakan petugas lapangan manusia)
+  // Tahap 1 — Inisiasi & Bahan (manajer unggah, AI mengkurai)
+  KuratorBahan: kuratorBahanExecutor,
+  // Tahap 2 — Produksi (AI spesialis sesuai jenis bahan)
   Transkriptor: transkriptorExecutor,
   EditorFoto: editorFotoExecutor,
   EditorVideo: editorVideoExecutor,
   DesainerGrafis: desainerExecutor,
-  // Tahap 3 — Review
+  // Tahap 3 — Pasca Produksi
+  EditorKonten: editorKontenExecutor,
+  // Tahap 4 — Review
   Reviewer: reviewerExecutor,
+  // Tahap 5 — Publikasi
+  Publisher: publisherExecutor,
 }
 
-/** Nama tahap alur produksi (Tahap 1 & 4 dikerjakan manusia, tanpa AI). */
+/** Nama tahap alur produksi. */
 export const STAGES = {
-  1: 'Pengumpulan Bahan',
+  1: 'Inisiasi & Bahan',
   2: 'Produksi',
-  3: 'Review',
-  4: 'Publikasi',
+  3: 'Pasca Produksi',
+  4: 'Review',
+  5: 'Publikasi',
 }
 
-/** Jenis bahan mentah dari petugas lapangan. */
+/** Jenis bahan mentah yang ditentukan manajer saat inisiasi. */
 export const JENIS_BAHAN = ['audio', 'foto', 'video', 'desain']
 
 /** Peran → nomor tahap. */
@@ -62,28 +74,26 @@ export function roleGroups() {
   }))
 }
 
-/** Petugas lapangan — MANUSIA penyedia bahan mentah (bukan AI worker). */
-export const FIELD_CREW = {
-  peran: 'Petugas Lapangan',
+/** Manajer — satu-satunya pengguna manusia: inisiasi + unggah bahan + keputusan. */
+export const MANAGER_INFO = {
+  peran: 'Manajer',
   jenis: 'manusia',
   tugas:
-    'Petugas manusia di lapangan merekam & menyerahkan bahan mentah (audio, foto, video, ' +
-    'bahan desain) sebagai bahan kerja AI spesialis produksi.',
-  perJenis: {
-    audio: 'Merekam audio liputan (wawancara, sambutan, suasana).',
-    foto: 'Memotret dokumentasi foto kegiatan di lokasi.',
-    video: 'Merekam video mentah kegiatan dari beberapa sudut.',
-    desain: 'Mengumpulkan bahan desain: logo, teks acuan, foto acuan.',
-  },
+    'Menentukan jenis bahan + mengunggah bahan mentah saat inisiasi, memilih kebutuhan output, ' +
+    'memutuskan QC (setuju/revisi), dan menekan tombol unggah produk di kanal. Seluruh pekerjaan ' +
+    'produksi dikerjakan AI worker tahap demi tahap.',
 }
 
 /** Model default per peran (teks = GLM-4.6). */
 export const ROLE_MODEL_DEFAULTS = {
+  KuratorBahan: 'glm-4.6',
   Transkriptor: 'glm-4.6',
   EditorFoto: 'glm-4.6',
   EditorVideo: 'glm-4.6',
   DesainerGrafis: 'glm-4.6',
+  EditorKonten: 'glm-4.6',
   Reviewer: 'glm-4.6',
+  Publisher: 'glm-4.6',
 }
 
 /** Model global override (env AI_MODEL) menang atas default per peran. */
@@ -126,7 +136,8 @@ export function workerProfiles() {
 
 /**
  * Pembagian peran per tahap untuk tab Manajemen Petugas: bagian MANUSIA
- * (petugas lapangan & admin) dan bagian AI (spesialis produksi + reviewer).
+ * (manajer) dan bagian AI (kurator, spesialis, editor konten, reviewer,
+ * publisher).
  */
 export function stageDivisions() {
   const aiPerTahap = {}
@@ -144,22 +155,16 @@ export function stageDivisions() {
     {
       tahap: 1,
       nama: STAGES[1],
-      manusia: [
-        { peran: FIELD_CREW.peran, tugas: FIELD_CREW.tugas },
-        ...Object.entries(FIELD_CREW.perJenis).map(([jenis, tugas]) => ({
-          peran: `Petugas bahan ${jenis}`,
-          tugas,
-        })),
-      ],
-      ai: [],
+      manusia: [MANAGER_INFO],
+      ai: aiPerTahap[1] || [],
     },
     {
       tahap: 2,
       nama: STAGES[2],
       manusia: [
         {
-          peran: FIELD_CREW.peran,
-          tugas: 'Menyediakan bahan mentah — AI spesialis tanpa bahan otomatis melewatkan tugasnya.',
+          peran: MANAGER_INFO.peran,
+          tugas: 'Menyediakan bahan lewat unggahan — AI spesialis tanpa bahan otomatis melewatkan tugasnya.',
         },
       ],
       ai: aiPerTahap[2] || [],
@@ -167,12 +172,7 @@ export function stageDivisions() {
     {
       tahap: 3,
       nama: STAGES[3],
-      manusia: [
-        {
-          peran: 'Admin',
-          tugas: 'Keputusan akhir QC (setuju/revisi) — pengaman sistem memaksa AI hanya merekomendasikan.',
-        },
-      ],
+      manusia: [],
       ai: aiPerTahap[3] || [],
     },
     {
@@ -180,11 +180,22 @@ export function stageDivisions() {
       nama: STAGES[4],
       manusia: [
         {
-          peran: 'Admin',
-          tugas: 'Mengunggah produk jadi (transkrip, foto, video, desain) ke web/sosmed & memantau tayangan.',
+          peran: MANAGER_INFO.peran,
+          tugas: 'Keputusan akhir QC (setuju/revisi) — pengaman sistem memaksa AI hanya merekomendasikan.',
         },
       ],
-      ai: [],
+      ai: aiPerTahap[4] || [],
+    },
+    {
+      tahap: 5,
+      nama: STAGES[5],
+      manusia: [
+        {
+          peran: MANAGER_INFO.peran,
+          tugas: 'Menekan tombol unggah paket publikasi di CMS/sosmed & memantau tayangan.',
+        },
+      ],
+      ai: aiPerTahap[5] || [],
     },
   ]
 }

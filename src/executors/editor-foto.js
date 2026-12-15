@@ -20,7 +20,7 @@ export const editorFotoExecutor = {
     'Template siap pakai: rasio, logo, watermark',
     'Caption + hashtag siap publish',
   ],
-  manusia: 'Memotret di lapangan; eksekusi pengolahan final di software tetap milik manusia.',
+  manusia: 'Manajer mengunggah foto mentah; eksekusi pengolahan final di software tetap milik manusia.',
   promptVersion: 'v1',
   temperature: 0.4,
   maxTokens: 2000,
@@ -31,7 +31,7 @@ export const editorFotoExecutor = {
     if (bahan.length === 0) {
       if (task.projectId) {
         throw new SkipTaskError(
-          'Belum ada bahan foto dari petugas lapangan — EditorFoto tidak punya bahan untuk diproses.'
+          'Bahan foto belum diunggah manajer — EditorFoto tidak punya bahan untuk diproses.'
         )
       }
       if (!brief) {
@@ -43,7 +43,7 @@ export const editorFotoExecutor = {
       brief,
       daftarBahan: bahan.map(
         (m) =>
-          `${m.namaFile} — petugas: ${m.petugasLapangan}` +
+          `${m.namaFile} — diunggah: ${m.diunggahOleh || 'manajer'}` +
           (m.keterangan ? ` — catatan: ${m.keterangan}` : '')
       ),
     }

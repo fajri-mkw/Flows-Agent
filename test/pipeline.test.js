@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import {
   initiateProject,
   registerMaterial,
+  simpanFileBahan,
   runStage,
   continueProject,
   projectDetail,
   composeBrief,
+  MAX_FILE_BYTES,
 } from '../src/pipeline.js'
 import { UserError } from '../src/tasks.js'
 import { testEnv } from './helpers.js'
@@ -21,49 +23,60 @@ const FORM = {
   picWhatsapp: '081234567890',
   jenisKegiatan: ['Peliputan', 'Pemberitaan'],
   kebutuhan: ['Transkrip Teks', 'Foto Siap Publish'],
+  jenisBahan: 'audio',
 }
 
 async function initProyek(env, form = {}) {
   return initiateProject(env.DB, { ...FORM, ...form })
 }
 
-async function daftarBahan(db, projectId, daftar) {
-  for (const b of daftar) {
-    await registerMaterial(db, projectId, b)
-  }
+async function unggah(env, projectId, jenis, isi = new Uint8Array([1, 2, 3, 4, 5]), nama = 'bahan.bin') {
+  return simpanFileBahan(env.DB, projectId, {
+    jenis, nama, mime: 'application/octet-stream', bytes: isi.buffer, keterangan: 'bahan utama',
+  })
 }
 
-test('pipeline: brief tugas dirakit dari data proyek', () => {
+test('pipeline: brief tugas memuat data kegiatan + jenis bahan', () => {
   const brief = composeBrief({
     ...FORM,
     jenisKegiatan: ['Peliputan'],
-    kebutuhan: ['Foto Siap Publish'],
+    kebutuhan: ['Transkrip Teks'],
   })
   assert.match(brief, /Rapat Kerja Tahunan/)
   assert.match(brief, /Unit pemohon: Bagian Umum/)
   assert.match(brief, /PIC: Andi \(081234567890\)/)
-  assert.match(brief, /Jenis kegiatan: Peliputan/)
+  assert.match(brief, /Bahan utama \(unggahan manajer\): audio/)
 })
 
-test('pipeline: inisiasi membuat proyek + tugas untuk 4 spesialis + Reviewer', async () => {
+test('pipeline: inisiasi wajib jenis bahan yang sah', async () => {
+  const env = testEnv()
+  await assert.rejects(() => initProyek(env, { jenisBahan: '' }), /Jenis bahan wajib/)
+  await assert.rejects(() => initProyek(env, { jenisBahan: 'lukisan' }), /Jenis bahan wajib/)
+})
+
+test('pipeline: inisiasi membuat proyek + 8 tugas rantai Tahap 1-5', async () => {
   const env = testEnv()
   const detail = await initProyek(env)
   assert.equal(detail.project.status, 'berjalan')
   assert.equal(detail.project.currentStage, 0)
-  assert.equal(detail.tasks.length, 5)
-  const tahap2 = detail.tasks.filter((t) => t.stage.tahap === 2)
-  assert.deepEqual(tahap2.map((t) => t.role), ['Transkriptor', 'EditorFoto', 'EditorVideo', 'DesainerGrafis'])
-  assert.equal(detail.tasks.filter((t) => t.role === 'Reviewer')[0].stage.tahap, 3)
-  assert.match(detail.tasks[0].brief, /Rapat Kerja Tahunan/)
-  assert.equal(detail.materials.length, 0)
+  assert.equal(detail.project.jenisBahan, 'audio')
+  assert.equal(detail.tasks.length, 8)
+  assert.deepEqual(
+    detail.tasks.map((t) => t.role),
+    ['KuratorBahan', 'Transkriptor', 'EditorFoto', 'EditorVideo', 'DesainerGrafis', 'EditorKonten', 'Reviewer', 'Publisher']
+  )
+  assert.equal(detail.tasks[0].stage.tahap, 1)
+  assert.equal(detail.tasks[5].stage.tahap, 3)
+  assert.equal(detail.tasks[7].stage.tahap, 5)
+  assert.match(detail.tasks[0].brief, /Bahan utama \(unggahan manajer\): audio/)
 })
 
-test('pipeline: Tahap 1 tanpa bahan mentah ditolak dengan pesan jelas', async () => {
+test('pipeline: Tahap 1 tanpa bahan ditolak dengan pesan jelas', async () => {
   const env = testEnv()
   const detail = await initProyek(env)
   await assert.rejects(
     () => runStage(env.DB, env, detail.project.id, 1),
-    /belum ada bahan mentah|belum menyerahkan bahan/i
+    /belum ada bahan|belum mengunggah bahan/i
   )
 })
 
@@ -76,74 +89,86 @@ test('pipeline: tahap tidak bisa lompat urutan', async () => {
   )
 })
 
-test('pipeline: validasi pendaftaran bahan mentah', async () => {
+test('pipeline: simpanFileBahan — validasi & penyimpanan berchunk', async () => {
   const env = testEnv()
   const detail = await initProyek(env)
   const id = detail.project.id
   await assert.rejects(
-    () => registerMaterial(env.DB, id, { jenis: 'lukisan', namaFile: 'x', petugasLapangan: 'Budi' }),
+    () => simpanFileBahan(env.DB, id, { jenis: 'lukisan', nama: 'x.bin', bytes: new Uint8Array([1]).buffer }),
     /Jenis bahan/
   )
   await assert.rejects(
-    () => registerMaterial(env.DB, id, { jenis: 'audio', namaFile: '', petugasLapangan: 'Budi' }),
-    /Nama file/
+    () => simpanFileBahan(env.DB, id, { jenis: 'foto', nama: 'besar.bin', bytes: new Uint8Array(MAX_FILE_BYTES + 1).buffer }),
+    /melebihi batas/
   )
-  await assert.rejects(
-    () => registerMaterial(env.DB, id, { jenis: 'audio', namaFile: 'a.mp3', petugasLapangan: '' }),
-    /petugas lapangan/i
-  )
-  await assert.rejects(
-    () => registerMaterial(env.DB, 'proyek-hantu', { jenis: 'audio', namaFile: 'a.mp3', petugasLapangan: 'Budi' }),
-    /Proyek tidak ditemukan/
-  )
+  // berkas lintas-chunk (> 48KB) tersimpan & bisa dirakit ulang utuh
+  const isi = new Uint8Array(100 * 1024)
+  for (let i = 0; i < isi.length; i++) isi[i] = i % 251
+  const bahan = await unggah(env, id, 'audio', isi, 'rekaman.mp3')
+  assert.ok(bahan.fileId)
+  assert.equal(bahan.status, 'terdaftar')
+  const { getFile, getFileChunks } = await import('../src/db.js')
+  const berkas = await getFile(env.DB, bahan.fileId)
+  assert.equal(berkas.ukuran, isi.length)
+  assert.ok(berkas.jumlahChunk >= 3, 'harus terpecah beberapa chunk')
+  const chunks = await getFileChunks(env.DB, bahan.fileId)
+  let b64 = ''
+  for (const c of chunks) b64 += c
+  const hasil = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))
+  assert.equal(hasil.length, isi.length)
+  assert.deepEqual([...hasil], [...isi])
 })
 
-test('pipeline: alur penuh — bahan petugas lapangan → produk AI → QC → publikasi', async () => {
+test('pipeline: alur penuh — unggah bahan → AI Tahap 1-5 → selesai', async () => {
   const env = testEnv()
   const detail = await initProyek(env)
   const id = detail.project.id
 
-  // Tahap 1 (manusia): petugas lapangan menyerahkan audio + foto (video & desain tidak ada)
-  await daftarBahan(env.DB, id, [
-    { jenis: 'audio', namaFile: 'sambutan-pimpinan.mp3', petugasLapangan: 'Budi', keterangan: 'durasi 12 menit' },
-    { jenis: 'foto', namaFile: 'IMG_0001.jpg', petugasLapangan: 'Sari' },
-  ])
+  // manajer mengunggah bahan audio (jenis lain tidak diunggah)
+  await unggah(env, id, 'audio', new Uint8Array([9, 8, 7]), 'sambutan.mp3')
 
+  // Tahap 1 — KuratorBahan
   const t1 = await runStage(env.DB, env, id, 1)
-  assert.equal(t1.project.currentStage, 1)
+  const kurator = t1.tasks.find((t) => t.role === 'KuratorBahan')
+  assert.equal(kurator.status, 'completed')
+  assert.ok(kurator.result.rencanaProduksi.length >= 40)
   assert.ok(t1.materials.every((m) => m.status === 'diproses'))
-  assert.equal(t1.progres[0].total, 2, 'progres tahap 1 = jumlah bahan')
 
-  // Tahap 2 (AI): spesialis audio & foto menuntaskan produk; video & desain dilewati
+  // Tahap 2 — hanya Transkriptor yang punya bahan
   const t2 = await runStage(env.DB, env, id, 2)
   const byRole = Object.fromEntries(t2.tasks.map((t) => [t.role, t]))
   assert.equal(byRole.Transkriptor.status, 'completed')
   assert.ok(byRole.Transkriptor.result.transkrip.length >= 100)
-  assert.equal(byRole.EditorFoto.status, 'completed')
-  assert.ok(byRole.EditorFoto.result.template.length >= 10)
+  assert.equal(byRole.EditorFoto.status, 'skipped')
+  assert.match(byRole.EditorFoto.result.skippedReason, /belum diunggah manajer/i)
   assert.equal(byRole.EditorVideo.status, 'skipped')
-  assert.match(byRole.EditorVideo.result.skippedReason, /bahan video/i)
   assert.equal(byRole.DesainerGrafis.status, 'skipped')
-  assert.match(byRole.DesainerGrafis.result.skippedReason, /bahan desain/i)
-  // bahan audio & foto menjadi produk jadi
-  const bahanJadi = t2.materials.filter((m) => m.status === 'jadi').map((m) => m.jenis)
-  assert.deepEqual(bahanJadi.sort(), ['audio', 'foto'])
+  assert.equal(t2.materials.find((m) => m.jenis === 'audio').status, 'jadi')
 
-  // Tahap 3 (review): reviewer setuju (mock) → pra-disetujui admin
+  // Tahap 3 — EditorKonten menyunting produk Transkriptor
   const t3 = await runStage(env.DB, env, id, 3)
-  const reviewer = t3.tasks.find((t) => t.role === 'Reviewer')
-  assert.equal(reviewer.status, 'completed')
-  assert.equal(reviewer.result.completedBy, 'admin')
-  assert.equal(reviewer.result.qc.rekomendasi, 'setuju')
+  const konten = t3.tasks.find((t) => t.role === 'EditorKonten')
+  assert.equal(konten.status, 'completed')
+  assert.ok(konten.result.konten.length >= 150)
+  assert.ok(konten.result.judul.length >= 5)
 
-  // Tahap 4 (publikasi manusia): admin menegaskan produk siap diunggah
+  // Tahap 4 — Reviewer (mock: setuju → pra-disetujui manajer)
   const t4 = await runStage(env.DB, env, id, 4)
-  assert.equal(t4.project.status, 'selesai')
-  assert.equal(t4.project.currentStage, 4)
+  const reviewer = t4.tasks.find((t) => t.role === 'Reviewer')
+  assert.equal(reviewer.status, 'completed')
+  assert.equal(reviewer.result.completedBy, 'manajer')
 
-  // bahan sudah jadi tidak bisa ditambah setelah proyek selesai
+  // Tahap 5 — Publisher mengemas paket, proyek selesai
+  const t5 = await runStage(env.DB, env, id, 5)
+  const publisher = t5.tasks.find((t) => t.role === 'Publisher')
+  assert.equal(publisher.status, 'completed')
+  assert.ok(publisher.result.metaJudul.length >= 10)
+  assert.equal(t5.project.status, 'selesai')
+  assert.equal(t5.project.currentStage, 5)
+
+  // bahan tidak bisa ditambah setelah proyek selesai
   await assert.rejects(
-    () => registerMaterial(env.DB, id, { jenis: 'audio', namaFile: 'tambahan.mp3', petugasLapangan: 'Budi' }),
+    () => registerMaterial(env.DB, id, { jenis: 'audio', namaFile: 'tambahan.mp3' }),
     /berjalan/
   )
 })
@@ -152,13 +177,12 @@ test('pipeline: QC revisi → menunggu-tinjauan → continue menutup publikasi',
   const env = testEnv()
   const detail = await initProyek(env)
   const id = detail.project.id
-  await daftarBahan(env.DB, id, [
-    { jenis: 'audio', namaFile: 'wawancara.mp3', petugasLapangan: 'Budi' },
-  ])
+  await unggah(env, id, 'foto', new Uint8Array([1]), 'IMG_0001.jpg')
   await runStage(env.DB, env, id, 1)
   await runStage(env.DB, env, id, 2)
+  await runStage(env.DB, env, id, 3)
 
-  // simulasikan reviewer merekomendasikan revisi: draf pending + proyek menunggu keputusan
+  // simulasikan reviewer merekomendasikan revisi: draf pending + proyek menunggu
   const { updateProject, updateTask } = await import('../src/db.js')
   const reviewer = (await projectDetail(env.DB, id)).tasks.find((t) => t.role === 'Reviewer')
   await updateTask(env.DB, reviewer.id, {
@@ -176,28 +200,32 @@ test('pipeline: QC revisi → menunggu-tinjauan → continue menutup publikasi',
   // tahap lain terblokir selama menunggu keputusan
   await assert.rejects(
     () => runStage(env.DB, env, id, 2),
-    /menunggu keputusan admin/
+    /menunggu keputusan manajer/
   )
 
   const lanjut = await continueProject(env.DB, env, id)
   assert.equal(lanjut.project.status, 'selesai')
-  assert.equal(lanjut.project.currentStage, 4)
+  assert.equal(lanjut.project.currentStage, 5)
   const rev = lanjut.tasks.find((t) => t.role === 'Reviewer')
-  assert.equal(rev.result.completedBy, 'human')
+  assert.equal(rev.result.completedBy, 'manajer')
+  const publisher = lanjut.tasks.find((t) => t.role === 'Publisher')
+  assert.equal(publisher.status, 'completed')
 
   await assert.rejects(() => continueProject(env.DB, env, id), /tidak menunggu/)
 })
 
-test('pipeline: hapus proyek menghapus tugas dan bahannya', async () => {
+test('pipeline: hapus proyek menghapus tugas, bahan, berkas, dan chunk', async () => {
   const env = testEnv()
   const detail = await initProyek(env)
-  await daftarBahan(env.DB, detail.project.id, [
-    { jenis: 'foto', namaFile: 'f.jpg', petugasLapangan: 'Sari' },
-  ])
-  const { deleteProject, listTasks, listMaterials } = await import('../src/db.js')
+  await unggah(env, detail.project.id, 'desain', new Uint8Array(200 * 1024), 'bahan.zip')
+  const { deleteProject, listTasks, listMaterials, getFile, getFileChunks, listMaterialsByProject } =
+    await import('../src/db.js')
+  const bahan = (await listMaterialsByProject(env.DB, detail.project.id))[0]
   await deleteProject(env.DB, detail.project.id)
   assert.equal((await listTasks(env.DB)).length, 0)
   assert.equal((await listMaterials(env.DB, {})).length, 0)
+  assert.equal(await getFile(env.DB, bahan.fileId), null)
+  assert.equal((await getFileChunks(env.DB, bahan.fileId)).length, 0)
 })
 
 test('pipeline: data proyek tidak valid ditolak', async () => {
@@ -207,97 +235,121 @@ test('pipeline: data proyek tidak valid ditolak', async () => {
   await assert.rejects(() => initProyek(env, { picWhatsapp: '' }), /WhatsApp/)
 })
 
-test('API projects & materials: inisiasi → bahan → tahap → detail via HTTP', async () => {
+test('API: inisiasi → unggah multipart → 5 tahap → unduh berkas → hapus', async () => {
   const { handleRequest } = await import('../src/worker.js')
   const env = testEnv()
-  const req = (method, path, body) =>
+  const reqJson = (method, path, body) =>
     new Request('http://x.test' + path, {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
 
-  const buat = await handleRequest(req('POST', '/api/projects', FORM), env)
+  // inisiasi via HTTP
+  const buat = await handleRequest(reqJson('POST', '/api/projects', FORM), env)
   assert.equal(buat.status, 201)
-  const { project } = await buat.json()
-  const pid = project.id
+  const pid = (await buat.json()).project.id
 
-  // tahap 1 tanpa bahan → 400 dengan pesan jelas
-  const tolak = await handleRequest(req('POST', `/api/projects/${pid}/run-stage`, { stage: 1 }), env)
+  // Tahap 1 tanpa bahan → 400
+  const tolak = await handleRequest(reqJson('POST', `/api/projects/${pid}/run-stage`, { stage: 1 }), env)
   assert.equal(tolak.status, 400)
   assert.match((await tolak.json()).error, /bahan/i)
 
-  // daftarkan bahan via HTTP
-  const bahan = await handleRequest(
-    req('POST', `/api/projects/${pid}/materials`, {
-      jenis: 'audio', namaFile: 'live.mp3', petugasLapangan: 'Budi',
-    }),
+  // unggah bahan via multipart
+  const isiUnggah = new Uint8Array(60 * 1024)
+  for (let i = 0; i < isiUnggah.length; i++) isiUnggah[i] = (i * 7) % 256
+  const fd = new FormData()
+  fd.append('jenis', 'video')
+  fd.append('keterangan', 'rekaman utama')
+  fd.append('bahan', new File([isiUnggah], 'liputan-01.mp4', { type: 'video/mp4' }))
+  fd.append('bahan', new File([new Uint8Array([1, 2, 3])], 'liputan-02.mp4', { type: 'video/mp4' }))
+  const upRes = await handleRequest(
+    new Request(`http://x.test/api/projects/${pid}/materials/upload`, { method: 'POST', body: fd }),
     env
   )
-  assert.equal(bahan.status, 201)
-  const { material } = await bahan.json()
-  assert.equal(material.status, 'terdaftar')
+  assert.equal(upRes.status, 201)
+  const { materials: unggahan } = await upRes.json()
+  assert.equal(unggahan.length, 2)
+  assert.ok(unggahan[0].fileId)
+  assert.equal(unggahan[0].diunggahOleh, 'manajer')
+
+  // unduh berkas & bandingkan isi (lintas chunk)
+  const unduh = await handleRequest(
+    new Request(`http://x.test/api/files/${unggahan[0].fileId}`),
+    env
+  )
+  assert.equal(unduh.status, 200)
+  assert.equal(unduh.headers.get('Content-Type'), 'video/mp4')
+  const balik = new Uint8Array(await unduh.arrayBuffer())
+  assert.equal(balik.length, isiUnggah.length)
+  assert.deepEqual([...balik], [...isiUnggah])
 
   // daftar bahan membawa judul proyek
-  const semua = await handleRequest(req('GET', '/api/materials'), env)
+  const semua = await handleRequest(new Request('http://x.test/api/materials'), env)
   const listBahan = (await semua.json()).materials
-  assert.equal(listBahan.length, 1)
+  assert.equal(listBahan.length, 2)
   assert.equal(listBahan[0].judulProyek, 'Rapat Kerja Tahunan')
 
-  // hapus bahan terdaftar sah
-  const hapusBahan = await handleRequest(req('DELETE', `/api/materials/${material.id}`), env)
-  assert.equal(hapusBahan.status, 200)
-  const setelahHapus = await handleRequest(req('GET', '/api/materials'), env)
-  assert.equal((await setelahHapus.json()).materials.length, 0)
-
-  // daftar ulang bahan + jalankan 4 tahap
-  await handleRequest(
-    req('POST', `/api/projects/${pid}/materials`, {
-      jenis: 'foto', namaFile: 'IMG_0001.jpg', petugasLapangan: 'Sari',
-    }),
+  // berkas melebihi batas ditolak
+  const besar = new Uint8Array(MAX_FILE_BYTES + 1)
+  const fdBesar = new FormData()
+  fdBesar.append('jenis', 'video')
+  fdBesar.append('bahan', new File([besar], 'besar.mp4', { type: 'video/mp4' }))
+  const tolakBesar = await handleRequest(
+    new Request(`http://x.test/api/projects/${pid}/materials/upload`, { method: 'POST', body: fdBesar }),
     env
   )
-  for (let tahap = 1; tahap <= 4; tahap++) {
-    const st = await handleRequest(req('POST', `/api/projects/${pid}/run-stage`, { stage: tahap }), env)
+  assert.equal(tolakBesar.status, 400)
+
+  // jalankan 5 tahap via HTTP — jenis bahan video → EditorVideo bekerja
+  for (let tahap = 1; tahap <= 5; tahap++) {
+    const st = await handleRequest(reqJson('POST', `/api/projects/${pid}/run-stage`, { stage: tahap }), env)
     assert.equal(st.status, 200, 'tahap ' + tahap)
   }
-  const detail = await handleRequest(req('GET', `/api/projects/${pid}`), env)
+  const detail = await handleRequest(new Request(`http://x.test/api/projects/${pid}`), env)
   const d = await detail.json()
   assert.equal(d.project.status, 'selesai')
-  assert.equal(d.materials.length, 1)
-  assert.equal(d.materials[0].status, 'jadi')
+  assert.equal(d.materials.length, 2)
+  assert.ok(d.materials.every((m) => m.status === 'jadi'))
+  const ev = d.tasks.find((t) => t.role === 'EditorVideo')
+  assert.equal(ev.status, 'completed')
+  const pub = d.tasks.find((t) => t.role === 'Publisher')
+  assert.equal(pub.status, 'completed')
 
-  const hapus = await handleRequest(req('DELETE', `/api/projects/${pid}`), env)
+  // hapus proyek → berkas ikut terhapus
+  const hapus = await handleRequest(reqJson('DELETE', `/api/projects/${pid}`), env)
   assert.equal(hapus.status, 200)
-  const kosong = await handleRequest(req('GET', '/api/projects'), env)
-  assert.equal((await kosong.json()).projects.length, 0)
+  const unduh2 = await handleRequest(new Request(`http://x.test/api/files/${unggahan[0].fileId}`), env)
+  assert.equal(unduh2.status, 404)
 })
 
-test('API workers: 5 AI spesialis + petugas lapangan (manusia) per tahap', async () => {
+test('API workers: 8 AI worker + manajer (manusia) di 5 tahap', async () => {
   const { handleRequest } = await import('../src/worker.js')
   const env = testEnv()
   const res = await handleRequest(new Request('http://x.test/api/workers'), env)
   assert.equal(res.status, 200)
   const data = await res.json()
-  assert.equal(data.admin.jenis, 'manusia')
-  assert.equal(data.lapangan.jenis, 'manusia')
-  assert.match(data.lapangan.tugas, /bahan mentah/i)
-  assert.equal(data.workers.length, 5)
+  assert.equal(data.manajer.jenis, 'manusia')
+  assert.match(data.manajer.tugas, /mengunggah bahan mentah/i)
+  assert.equal(data.workers.length, 8)
   for (const w of data.workers) {
     assert.ok(w.fungsi.length >= 10, w.role + ' tanpa fungsi')
     assert.ok(w.kemampuan.length >= 2, w.role + ' kurang kemampuan')
     assert.ok(w.manusia && w.manusia.length >= 10, w.role + ' tanpa tugas yang tetap manusia')
     assert.ok(w.statistik && typeof w.statistik.total === 'number')
-    assert.ok([2, 3].includes(w.tahap))
+    assert.ok([1, 2, 3, 4, 5].includes(w.tahap))
   }
-  const spesialis = data.workers.find((w) => w.role === 'Transkriptor')
-  assert.equal(spesialis.bahan, 'audio')
-  assert.match(spesialis.produk, /transkrip/i)
+  const tr = data.workers.find((w) => w.role === 'Transkriptor')
+  assert.equal(tr.bahan, 'audio')
+  assert.match(tr.produk, /transkrip/i)
+  const pub = data.workers.find((w) => w.role === 'Publisher')
+  assert.equal(pub.tahap, 5)
 
-  assert.equal(data.tahapan.length, 4)
-  assert.equal(data.tahapan[0].ai.length, 0, 'Tahap 1 tanpa AI')
-  assert.ok(data.tahapan[0].manusia.length >= 3, 'Tahap 1 = petugas lapangan manusia')
+  assert.equal(data.tahapan.length, 5)
+  assert.equal(data.tahapan[0].ai.length, 1, 'Tahap 1 = KuratorBahan')
+  assert.ok(data.tahapan[0].manusia.some((m) => m.peran === 'Manajer'))
   assert.equal(data.tahapan[1].ai.length, 4, 'Tahap 2 = 4 AI spesialis')
-  assert.equal(data.tahapan[2].ai.length, 1, 'Tahap 3 = reviewer')
-  assert.equal(data.tahapan[3].ai.length, 0, 'Tahap 4 tanpa AI')
+  assert.equal(data.tahapan[2].ai.length, 1, 'Tahap 3 = EditorKonten')
+  assert.equal(data.tahapan[3].ai.length, 1, 'Tahap 4 = Reviewer')
+  assert.equal(data.tahapan[4].ai.length, 1, 'Tahap 5 = Publisher')
 })

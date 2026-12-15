@@ -2,16 +2,28 @@
  * helpers.js — utilitas pengujian: D1 palsu generik berbasis Map.
  *
  * Mengimplementasikan subset API D1 (prepare/bind/first/all/run) untuk
- * tabel tasks, projects & materials — dipakai src/db.js, cukup untuk
- * menguji worker & pipeline tanpa Cloudflare.
+ * tabel tasks, projects, materials, files & file_chunks — dipakai
+ * src/db.js, cukup untuk menguji worker & pipeline tanpa Cloudflare.
  */
 
 export function createFakeD1() {
   /** @type {Map<string, Record<string, any>>} */
-  const tables = { tasks: new Map(), projects: new Map(), materials: new Map() }
+  const tables = {
+    tasks: new Map(),
+    projects: new Map(),
+    materials: new Map(),
+    files: new Map(),
+    file_chunks: new Map(),
+  }
 
   function tableOf(sql) {
-    return sql.match(/(?:FROM|INTO|UPDATE) (tasks|projects|materials)/)?.[1] || null
+    return sql.match(/(?:FROM|INTO|UPDATE) (tasks|projects|materials|files|file_chunks)/)?.[1] || null
+  }
+
+  /** Kunci baris: kolom id, atau komposit file_id:seq (file_chunks). */
+  function rowKey(row) {
+    if (row.id !== undefined) return row.id
+    return `${row.file_id}:${row.seq}`
   }
 
   function makeStmt(sql) {
@@ -44,7 +56,7 @@ export function createFakeD1() {
       cols.forEach((c, i) => {
         row[c] = args[i]
       })
-      rows.set(row.id, row)
+      rows.set(rowKey(row), row)
       return true
     }
     if (sql.startsWith('UPDATE')) {
@@ -63,6 +75,10 @@ export function createFakeD1() {
         for (const [id, row] of rows) if (row.project_id === args[0]) rows.delete(id)
         return true
       }
+      if (sql.includes('WHERE file_id = ?')) {
+        for (const [id, row] of rows) if (row.file_id === args[0]) rows.delete(id)
+        return true
+      }
       rows.delete(args[0])
       return true
     }
@@ -78,7 +94,9 @@ export function createFakeD1() {
       const r = rows.get(args[0])
       return r ? [r] : []
     }
-    if (sql.includes('WHERE project_id = ?')) {
+    if (sql.includes('WHERE file_id = ?')) {
+      hasil = hasil.filter((r) => r.file_id === args[0])
+    } else if (sql.includes('WHERE project_id = ?')) {
       hasil = hasil.filter((r) => r.project_id === args[0])
     } else if (sql.includes('WHERE status = ?')) {
       hasil = hasil.filter((r) => r.status === args[0])
@@ -88,6 +106,8 @@ export function createFakeD1() {
       hasil.sort((a, b) => b.created_at - a.created_at)
     } else if (sql.includes('ORDER BY created_at ASC')) {
       hasil.sort((a, b) => a.created_at - b.created_at)
+    } else if (sql.includes('ORDER BY seq ASC')) {
+      hasil.sort((a, b) => a.seq - b.seq)
     }
 
     if (sql.includes('LIMIT ?')) {

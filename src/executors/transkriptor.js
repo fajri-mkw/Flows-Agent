@@ -19,7 +19,7 @@ export const transkriptorExecutor = {
     'Ringkasan inti rekaman',
     'Kutipan siap pakai untuk naskah berita',
   ],
-  manusia: 'Merekam audio asli di lapangan; verifikasi transkrip terhadap rekaman tetap milik manusia.',
+  manusia: 'Manajer mengunggah rekaman audio; verifikasi transkrip terhadap rekaman tetap milik manusia.',
   promptVersion: 'v1',
   temperature: 0.3,
   maxTokens: 2500,
@@ -30,7 +30,7 @@ export const transkriptorExecutor = {
     if (bahan.length === 0) {
       if (task.projectId) {
         throw new SkipTaskError(
-          'Belum ada bahan audio dari petugas lapangan — Transkriptor tidak punya bahan untuk diproses.'
+          'Bahan audio belum diunggah manajer — Transkriptor tidak punya bahan untuk diproses.'
         )
       }
       if (!brief) {
@@ -42,7 +42,7 @@ export const transkriptorExecutor = {
       brief,
       daftarBahan: bahan.map(
         (m) =>
-          `${m.namaFile} — petugas: ${m.petugasLapangan}` +
+          `${m.namaFile} — diunggah: ${m.diunggahOleh || 'manajer'}` +
           (m.keterangan ? ` — catatan: ${m.keterangan}` : '')
       ),
     }

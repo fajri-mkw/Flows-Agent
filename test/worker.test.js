@@ -33,17 +33,20 @@ test('worker: GET /api/health terbuka tanpa auth', async () => {
   assert.equal(status, 200)
   assert.equal(data.ok, true)
   assert.equal(data.agent, 'flows-agent')
-  assert.equal(data.roles.length, 5)
+  assert.equal(data.roles.length, 8)
+  assert.ok(data.roles.includes('KuratorBahan'))
   assert.ok(data.roles.includes('Transkriptor'))
-  assert.ok(data.roles.includes('Reviewer'))
-  // pengelompokan per tahap — Tahap 1 & 4 dikerjakan manusia (tanpa peran AI)
-  assert.equal(data.roleGroups.length, 4)
-  assert.deepEqual(data.roleGroups[0], { tahap: 1, nama: 'Pengumpulan Bahan', roles: [] })
+  assert.ok(data.roles.includes('Publisher'))
+  // pengelompokan per tahap — AI worker di setiap tahap
+  assert.equal(data.roleGroups.length, 5)
+  assert.deepEqual(data.roleGroups[0], { tahap: 1, nama: 'Inisiasi & Bahan', roles: ['KuratorBahan'] })
   assert.deepEqual(data.roleGroups[1], {
     tahap: 2, nama: 'Produksi',
     roles: ['Transkriptor', 'EditorFoto', 'EditorVideo', 'DesainerGrafis'],
   })
-  assert.deepEqual(data.roleGroups[3], { tahap: 4, nama: 'Publikasi', roles: [] })
+  assert.deepEqual(data.roleGroups[2], { tahap: 3, nama: 'Pasca Produksi', roles: ['EditorKonten'] })
+  assert.deepEqual(data.roleGroups[3], { tahap: 4, nama: 'Review', roles: ['Reviewer'] })
+  assert.deepEqual(data.roleGroups[4], { tahap: 5, nama: 'Publikasi', roles: ['Publisher'] })
 })
 
 test('worker: tugas membawa metadata tahap produksinya', async () => {

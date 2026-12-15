@@ -1,5 +1,5 @@
 /**
- * executors/reviewer.js — AI Reviewer (asisten QC, Tahap 3 — Review).
+ * executors/reviewer.js — AI Reviewer (asisten QC, Tahap 4 — Review).
  *
  * Meninjau produk spesialis produksi dari tugas-tugas selesai
  * (deps.completedTasks), menghasilkan ceklis mutu + rekomendasi.
@@ -13,7 +13,7 @@ import { SkipTaskError } from './base.js'
 
 export const reviewerExecutor = {
   role: 'Reviewer',
-  stage: 3,
+  stage: 4,
   fungsi: 'Quality control produk produksi: ceklis mutu + rekomendasi (keputusan akhir tetap manusia).',
   kemampuan: [
     'Ceklis mutu produk (transkrip, foto, video, desain)',

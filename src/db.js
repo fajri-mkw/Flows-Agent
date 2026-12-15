@@ -39,6 +39,7 @@ export function projectFromRow(row) {
     picWhatsapp: String(row.pic_whatsapp || ''),
     jenisKegiatan: parseJson(row.jenis_kegiatan) || [],
     kebutuhan: parseJson(row.kebutuhan) || [],
+    jenisBahan: String(row.jenis_bahan || ''),
     fastTrack: Number(row.fast_track || 0) === 1,
     status: String(row.status || 'berjalan'),
     currentStage: Number(row.current_stage || 0),
@@ -136,8 +137,8 @@ export async function insertProject(db, p) {
   await db
     .prepare(
       `INSERT INTO projects (id, title, unit, tempat, waktu, pic_name, pic_whatsapp,
-         jenis_kegiatan, kebutuhan, fast_track, status, current_stage, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         jenis_kegiatan, kebutuhan, jenis_bahan, fast_track, status, current_stage, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       p.id,
@@ -149,6 +150,7 @@ export async function insertProject(db, p) {
       p.picWhatsapp,
       JSON.stringify(p.jenisKegiatan || []),
       JSON.stringify(p.kebutuhan || []),
+      p.jenisBahan || '',
       p.fastTrack ? 1 : 0,
       p.status,
       p.currentStage,
@@ -195,10 +197,12 @@ export async function updateProject(db, id, fields) {
 export async function deleteProject(db, id) {
   await db.prepare(`DELETE FROM tasks WHERE project_id = ?`).bind(id).run()
   await db.prepare(`DELETE FROM materials WHERE project_id = ?`).bind(id).run()
+  await db.prepare(`DELETE FROM file_chunks WHERE project_id = ?`).bind(id).run()
+  await db.prepare(`DELETE FROM files WHERE project_id = ?`).bind(id).run()
   await db.prepare(`DELETE FROM projects WHERE id = ?`).bind(id).run()
 }
 
-// ── materials (bahan mentah dari petugas lapangan) ──
+// ── materials (bahan mentah yang diunggah manajer) ──
 
 /** Baris D1 → objek bahan mentah. */
 export function materialFromRow(row) {
@@ -209,7 +213,8 @@ export function materialFromRow(row) {
     jenis: String(row.jenis || ''),
     namaFile: String(row.nama_file || ''),
     keterangan: String(row.keterangan || ''),
-    petugasLapangan: String(row.petugas_lapangan || ''),
+    diunggahOleh: String(row.diunggah_oleh || 'manajer'),
+    fileId: row.file_id ? String(row.file_id) : null,
     status: String(row.status || 'terdaftar'), // terdaftar | diproses | jadi
     createdAt: Number(row.created_at || 0),
     updatedAt: Number(row.updated_at || 0),
@@ -219,8 +224,8 @@ export function materialFromRow(row) {
 export async function insertMaterial(db, m) {
   await db
     .prepare(
-      `INSERT INTO materials (id, project_id, jenis, nama_file, keterangan, petugas_lapangan, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO materials (id, project_id, jenis, nama_file, keterangan, diunggah_oleh, file_id, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       m.id,
@@ -228,7 +233,8 @@ export async function insertMaterial(db, m) {
       m.jenis,
       m.namaFile,
       m.keterangan,
-      m.petugasLapangan,
+      m.diunggahOleh,
+      m.fileId || null,
       m.status,
       m.createdAt,
       m.updatedAt
@@ -282,6 +288,80 @@ export async function updateMaterial(db, id, fields) {
     .run()
 }
 
-export async function deleteMaterial(db, id) {
+export async function deleteMaterial(db, id, fileId = null) {
+  if (fileId) {
+    await db.prepare(`DELETE FROM file_chunks WHERE file_id = ?`).bind(fileId).run()
+    await db.prepare(`DELETE FROM files WHERE id = ?`).bind(fileId).run()
+  }
   await db.prepare(`DELETE FROM materials WHERE id = ?`).bind(id).run()
+}
+
+// ── files (berkas bahan tersimpan, dipecah chunk base64 di D1) ──
+
+/** Baris D1 → objek berkas. */
+export function fileFromRow(row) {
+  if (!row) return null
+  return {
+    id: String(row.id),
+    projectId: row.project_id ? String(row.project_id) : null,
+    materialId: row.material_id ? String(row.material_id) : null,
+    nama: String(row.nama || ''),
+    mime: String(row.mime || 'application/octet-stream'),
+    ukuran: Number(row.ukuran || 0),
+    jumlahChunk: Number(row.jumlah_chunk || 0),
+    createdAt: Number(row.created_at || 0),
+  }
+}
+
+export async function insertFile(db, f) {
+  await db
+    .prepare(
+      `INSERT INTO files (id, project_id, material_id, nama, mime, ukuran, jumlah_chunk, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      f.id,
+      f.projectId,
+      f.materialId,
+      f.nama,
+      f.mime,
+      f.ukuran,
+      f.jumlahChunk,
+      f.createdAt
+    )
+    .run()
+  return f
+}
+
+/** Simpan satu chunk base64 (seq mulai 0). */
+export async function insertFileChunk(db, projectId, fileId, seq, dataBase64) {
+  await db
+    .prepare(
+      `INSERT INTO file_chunks (project_id, file_id, seq, data) VALUES (?, ?, ?, ?)`
+    )
+    .bind(projectId, fileId, seq, dataBase64)
+    .run()
+}
+
+export async function getFile(db, id) {
+  const row = await db.prepare(`SELECT * FROM files WHERE id = ?`).bind(id).first()
+  return fileFromRow(row)
+}
+
+/** Semua berkas satu proyek, urut unggahan. */
+export async function listFilesByProject(db, projectId) {
+  const rows = await db
+    .prepare(`SELECT * FROM files WHERE project_id = ? ORDER BY created_at ASC`)
+    .bind(projectId)
+    .all()
+  return (rows.results || []).map(fileFromRow)
+}
+
+/** Chunk berkas urut seq — untuk dirakit ulang saat diunduh. */
+export async function getFileChunks(db, fileId) {
+  const rows = await db
+    .prepare(`SELECT data FROM file_chunks WHERE file_id = ? ORDER BY seq ASC`)
+    .bind(fileId)
+    .all()
+  return (rows.results || []).map((r) => String(r.data || ''))
 }

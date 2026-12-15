@@ -87,7 +87,7 @@ test('runTask: spesialis dengan bahan materials di deps berhasil', async () => {
     deps: {
       materials: [{
         id: 'm1', projectId: 'p1', jenis: 'foto', namaFile: 'IMG_0001.jpg',
-        keterangan: 'foto sambutan', petugasLapangan: 'Sari', status: 'terdaftar',
+        keterangan: 'foto sambutan', diunggahOleh: 'manajer', fileId: 'f1', status: 'terdaftar',
       }],
     },
   })

@@ -20,7 +20,7 @@ export const editorVideoExecutor = {
     'Resep versi panjang (16:9, kronologis lengkap)',
     'Langkah editing + caption siap publish',
   ],
-  manusia: 'Merekam video di lapangan; rendering final di software editing tetap milik manusia.',
+  manusia: 'Manajer mengunggah video mentah; rendering final di software editing tetap milik manusia.',
   promptVersion: 'v1',
   temperature: 0.4,
   maxTokens: 2200,
@@ -31,7 +31,7 @@ export const editorVideoExecutor = {
     if (bahan.length === 0) {
       if (task.projectId) {
         throw new SkipTaskError(
-          'Belum ada bahan video dari petugas lapangan — EditorVideo tidak punya bahan untuk diproses.'
+          'Bahan video belum diunggah manajer — EditorVideo tidak punya bahan untuk diproses.'
         )
       }
       if (!brief) {
@@ -43,7 +43,7 @@ export const editorVideoExecutor = {
       brief,
       daftarBahan: bahan.map(
         (m) =>
-          `${m.namaFile} — petugas: ${m.petugasLapangan}` +
+          `${m.namaFile} — diunggah: ${m.diunggahOleh || 'manajer'}` +
           (m.keterangan ? ` — catatan: ${m.keterangan}` : '')
       ),
     }

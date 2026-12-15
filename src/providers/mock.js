@@ -49,6 +49,40 @@ export function createMockProvider(opts = {}) {
 /** Respons default per peran — semua lolos validasi parseOutput perannya. */
 const ROLE_RESPONSES = [
   [
+    /Kurator Bahan|KuratorBahan/,
+    {
+      ringkasanBahan:
+        'Bahan terdiri atas rekaman utama kegiatan beserta dokumentasi pendukung dari manajer.',
+      rencanaProduksi:
+        'Spesialis sesuai jenis bahan mengolah produk, EditorKonten merangkai konten final, Reviewer memeriksa, Publisher mengemas.',
+      catatan: 'Rencana produksi siap diikuti worker tahap berikutnya.',
+    },
+  ],
+  [
+    /Editor Konten|EditorKonten/,
+    {
+      judul: 'Kegiatan Berjalan Sukses, Sinergi Unit Diperkuat',
+      konten:
+        'Konten final hasil suntingan: kegiatan berlangsung lancer dan dihadiri peserta dari seluruh unit kerja. ' +
+        'Pimpinan menekankan pentingnya sinergi antarunit untuk meningkatkan kualitas layanan publik. ' +
+        'Seluruh peserta berkomitmen menindaklanjuti hasil kegiatan dalam rencana kerja masing-masing unit.',
+      caption: 'Sinergi makin kuat untuk layanan publik yang lebih baik — tonton selengkapnya!',
+      hashtags: ['#kehumasan', '#layananpublik', '#sinergi'],
+    },
+  ],
+  [
+    /Publisher/,
+    {
+      metaJudul: 'Kegiatan Kehumasan Sukses Diselenggarakan',
+      metaDeskripsi:
+        'Liputan lengkap kegiatan kehumasan: sambutan pimpinan, rangkaian acara, dan hasil yang dicapai. Baca selengkapnya di situs resmi.',
+      kataKunci: ['kehumasan', 'kegiatan', 'informasi publik'],
+      captionPublikasi: 'Liputan lengkap kegiatan ini sudah tayang di kanal kami. Simak dan bagikan!',
+      hashtag: ['#kehumasan', '#informasi', '#layananpublik'],
+      waktuTerbaik: '07.30-09.00 WITA (hari kerja)',
+    },
+  ],
+  [
     /Reviewer|QC/,
     {
       checklist: [

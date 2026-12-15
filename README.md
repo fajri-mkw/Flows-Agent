@@ -1,55 +1,68 @@
 # Flows Agent
 
-**Sistem produksi kehumasan berbasis spesialisasi: lapangan manusia, produksi AI.** Satu Cloudflare Worker + D1, halaman login admin, dan alur empat tahap — **petugas lapangan (manusia asli) menyediakan bahan mentah; 4 AI spesialis mengolahnya menjadi produk jadi; admin memutuskan QC dan publikasi.** Tanpa dependensi runtime sama sekali (tidak ada `npm install` untuk menjalankan).
+**Asisten produksi kehumasan berbasis AI worker di setiap tahap.** Satu Cloudflare Worker + D1, halaman login manajer, dan alur lima tahap — **manajer menentukan jenis bahan dan mengunggah bahan mentahnya (berkas nyata, tersimpan & bisa diunduh kembali), lalu 8 AI worker bekerja berantai sampai Publisher mengemas paket siap unggah.** Web ini menjadi pengganti petugas produksi: seluruh peran dikerjakan AI, manajer cukup memutuskan. Tanpa dependensi runtime sama sekali (tidak ada `npm install` untuk menjalankan).
 
-**Pembagian peran jelas sejak awal.** Yang ke lapangan harus manusia — merekam audio, memotret, merekam video, mengumpulkan bahan desain. AI worker dibangun **berdasarkan spesialisasi produksinya**: rekaman audio menjadi teks, foto menjadi foto siap publish dengan template, video menjadi video teredit siap publish (Short + versi panjang), dan bahan desain menjadi flayer/spanduk. Setiap hasil membawa *provenance* — model apa, mode apa, kapan dibuat.
+**Alur langsung dari proses awal berdasarkan bahan dan kebutuhan.** Saat inisiasi manajer memilih jenis bahan (audio/foto/video/desain), mengunggah berkasnya, dan mencentang kebutuhan output. Sistem otomatis menugaskan petugas yang pas di setiap tahap berikutnya — KuratorBahan → spesialis sesuai jenis bahan → EditorKonten → Reviewer → Publisher — sampai paket publikasi jadi. Setiap hasil membawa *provenance* — model apa, mode apa, kapan dibuat.
 
 ![Diagram arsitektur](docs/diagram-arsitektur.png)
 
 ## Alur pemakaian
 
-1. **Login admin** (email + kata sandi dari secret `ADMIN_EMAIL`/`ADMIN_PASSWORD`).
-2. **Inisiasi proyek** di tab *Proyek*: cukup data kegiatan (judul, unit, tempat, waktu, PIC, jenis kegiatan, kebutuhan output). Petugas tidak lagi dipilih satu per satu — AI spesialis dan Reviewer otomatis ditugaskan.
-3. **Tahap 1 — Pengumpulan Bahan (👤 manusia)**: petugas lapangan menyerahkan bahan mentah; admin mendaftarkannya di tab **Bahan Mentah** atas nama petugas yang merekam (jenis: `audio`/`foto`/`video`/`desain`, nama file, keterangan). Menjalankan tahap ini tanpa bahan ditolak dengan pesan jelas.
-4. **Tahap 2 — Produksi (🤖 AI spesialis)**: keempat spesialis mengolah bahan jenisnya. Spesialis tanpa bahan otomatis **dilewati dengan alasan**; bahan yang selesai diolah berstatus **jadi**.
-5. **Tahap 3 — Review (🤖 rekomendasi + 👤 keputusan)**: Reviewer menyusun ceklis QC + rekomendasi. *Setuju* → dipra-setujui admin saat inisiasi; *revisi* → proyek berhenti di status *menunggu tinjauan* sampai admin menekan "Setujui QC & tutup publikasi".
-6. **Tahap 4 — Publikasi (👤 manusia)**: admin menegaskan produk jadi siap diunggah (transkrip, foto, video, desain) ke web/sosmed — proyek ditutup *selesai*.
-7. Tab **Manajemen Petugas**: per tahap — siapa 👤 manusia (petugas lapangan per jenis bahan, admin) dan 🤖 AI spesialis beserta bagian yang tetap harus manusia.
+1. **Login manajer** (email + kata sandi dari secret `ADMIN_EMAIL`/`ADMIN_PASSWORD`).
+2. **Inisiasi proyek** di tab *Proyek*: data kegiatan + **jenis bahan utama** + **unggah berkas bahan** (boleh beberapa berkas, maks 6 MB/berkas) + kebutuhan output. Setelah bahan terunggah, tahap 1-5 berjalan otomatis.
+3. **Tahap 1 — Inisiasi & Bahan**: manajer mengunggah; AI **KuratorBahan** mengurai bahan menjadi ringkasan + rencana produksi. Tanpa bahan, tahap ini menolak jalan.
+4. **Tahap 2 — Produksi**: AI spesialis sesuai jenis bahan bekerja; spesialis tanpa bahan otomatis **dilewati dengan alasan**; bahan yang selesai diolah berstatus **jadi**.
+5. **Tahap 3 — Pasca Produksi**: AI **EditorKonten** menyunting produk spesialis menjadi konten final siap tayang (judul, isi, caption, hashtag).
+6. **Tahap 4 — Review**: AI **Reviewer** merekomendasikan QC. *Setuju* → dipra-setujui manajer saat inisiasi; *revisi* → proyek berhenti sampai manajer menekan "Setujui QC & publikasikan".
+7. **Tahap 5 — Publikasi**: AI **Publisher** mengemas paket siap unggah (metadata web, caption sosmed, hashtag, waktu terbaik) — proyek ditutup *selesai*; manajer tinggal menekan tombol unggah di kanal.
+8. Tab **Bahan**: unggah berkas tambahan (maks 6 MB/berkas, tersimpan dalam D1 terpecah chunk & bisa diunduh kembali) atau daftar nama bahan saja; lengkap dengan status (terdaftar → diproses → jadi).
+9. Tab **Manajemen Petugas**: per tahap — kartu 👤 **Manajer** dan 🤖 AI worker (fungsi, kemampuan, model, statistik, bagian yang tetap manusia).
+10. Tab **Tugas**: papan tugas lepas (ad-hoc) — semua tugas proyek juga tampil di sini.
 
-### Pembagian peran: bahan mentah → produk (manusia vs AI)
+### Pembagian peran: manajer + 8 AI worker
 
-**Prinsip: manusia menyediakan bahan nyata dari lapangan; AI spesialis mengolah bahan menjadi produk; keputusan akhir selalu manusia.**
+**Prinsip: manajer memulai & memutuskan; AI mengerjakan seluruh tahap produksi.**
 
-| Tahap | 👤 Manusia | 🤖 AI | Bahan mentah → produk jadi |
+| Tahap | 👤 Manajer | 🤖 AI worker | Bahan → produk |
 | --- | --- | --- | --- |
-| **1 — Pengumpulan Bahan** | **Petugas Lapangan** (merekam audio, memotret, merekam video, mengumpulkan bahan desain) + admin mendaftarkan bahan | — | bahan mentah terdaftar (audio/foto/video/desain) |
-| **2 — Produksi** | — (menyediakan bahan di Tahap 1) | Transkriptor · EditorFoto · EditorVideo · DesainerGrafis | 🎙️ audio → **transkrip teks + kutipan** · 📷 foto → **foto siap publish dengan template** · 🎬 video → **video teredit Short (9:16) + panjang (16:9)** · 🎨 bahan desain → **flayer/spanduk/poster** |
-| **3 — Review** | **Admin** — keputusan akhir QC (pengaman sistem) | Reviewer — **hanya rekomendasi** ceklis QC | produk → ceklis mutu + skor + rekomendasi |
-| **4 — Publikasi** | **Admin** — mengunggah produk jadi & memantau tayangan | — | produk jadi tayang di web/sosmed |
+| **1 — Inisiasi & Bahan** | Menentukan jenis bahan + unggah berkas + kebutuhan output | KuratorBahan | bahan mentah → ringkasan bahan + rencana produksi |
+| **2 — Produksi** | — | Transkriptor · EditorFoto · EditorVideo · DesainerGrafis (sesuai jenis bahan) | 🎙️ audio → **transkrip teks** · 📷 foto → **foto siap publish (template)** · 🎬 video → **Short 9:16 + panjang 16:9** · 🎨 bahan → **flayer/spanduk/poster** |
+| **3 — Pasca Produksi** | — | EditorKonten | produk spesialis → **konten final siap tayang** |
+| **4 — Review** | **Keputusan QC setuju/revisi** | Reviewer — **hanya rekomendasi** | produk → ceklis mutu + skor + rekomendasi |
+| **5 — Publikasi** | Menekan tombol unggah di kanal | Publisher | konten final → **paket publikasi siap unggah** |
 
-Bagian yang **tetap harus manusia** per spesialis (ditampilkan di tab Manajemen Petugas): merekam bahan asli di lapangan; eksekusi pengolahan foto/video/desain di software; verifikasi transkrip terhadap rekaman; dan semua keputusan akhir.
+Bagian yang **tetap harus manusia** per worker ditampilkan di tab Manajemen Petugas: mengunggah bahan nyata, eksekusi pengolahan foto/video/desain di software, verifikasi transkrip terhadap rekaman, keputusan QC, dan menekan tombol unggah.
 
 ## Mode operasi tugas
 
 | Mode | Perilaku | Kapan dipakai |
 | --- | --- | --- |
-| `ai` | AI mengerjakan **dan** menandai tugas **completed** | Mode bawaan proyek (spesialis langsung bertugas) |
+| `ai` | AI mengerjakan **dan** menandai tugas **completed** | Mode bawaan proyek (worker langsung bertugas) |
 | `shadow` | AI menghasilkan **draf**; tugas **tetap pending** untuk diputuskan manusia | Tugas lepas yang ingin ditinjau dulu |
 | `human` | AI tidak dijalankan; tugas diselesaikan lewat tombol "Selesai manual" | Kerja murni manusia |
 
-**Pengaman editorial**: Reviewer selalu dipaksa `shadow` — keputusan QC tetap milik admin. Rekomendasi *setuju* pada pipeline dipratandai persetujuan admin saat inisiasi, rekomendasi *revisi* selalu menghentikan publikasi sampai admin memutuskan.
+**Pengaman editorial**: Reviewer selalu dipaksa `shadow` — keputusan QC tetap milik manajer. Rekomendasi *setuju* pada pipeline dipratandai persetujuan manajer saat inisiasi, rekomendasi *revisi* selalu menghentikan publikasi sampai manajer memutuskan.
 
-## AI spesialis produksi — 4 + 1 peran
+## 8 AI worker — rantai produksi
 
-| Tahap | Peran | Bahan → produk | Model |
+| Tahap | Peran | Tugas | Model |
 | --- | --- | --- | --- |
-| **2 — Produksi** | Transkriptor | 🎙️ rekaman audio → transkrip + ringkasan + kutipan siap pakai | `glm-4.6` |
-| | EditorFoto | 📷 foto mentah → resep pengolahan per foto + template publish (rasio/logo/watermark) + caption | `glm-4.6` |
-| | EditorVideo | 🎬 video mentah → resep dua versi: Short 9:16 (<60 dtk) + panjang 16:9 + langkah editing | `glm-4.6` |
-| | DesainerGrafis | 🎨 bahan desain (logo/teks/foto acuan) → resep flayer, spanduk, poster + judul + palet warna | `glm-4.6` |
-| **3 — Review** | Reviewer | produk spesialis → ceklis mutu + skor + rekomendasi (setuju/revisi) | `glm-4.6` |
+| **1 — Inisiasi & Bahan** | KuratorBahan | Mengurai bahan manajer → ringkasan + rencana produksi | `glm-4.6` |
+| **2 — Produksi** | Transkriptor | 🎙️ audio → transkrip + ringkasan + kutipan siap pakai | `glm-4.6` |
+| | EditorFoto | 📷 foto → resep pengolahan + template publish (rasio/logo/watermark) + caption | `glm-4.6` |
+| | EditorVideo | 🎬 video → resep dua versi: Short 9:16 (<60 dtk) + panjang 16:9 | `glm-4.6` |
+| | DesainerGrafis | 🎨 bahan desain → resep flayer, spanduk, poster + judul + palet warna | `glm-4.6` |
+| **3 — Pasca Produksi** | EditorKonten | produk spesialis → konten final siap tayang (judul, isi, caption, hashtag) | `glm-4.6` |
+| **4 — Review** | Reviewer | produk → ceklis mutu + skor + rekomendasi (setuju/revisi) | `glm-4.6` |
+| **5 — Publikasi** | Publisher | konten final → paket publikasi (metadata, caption, hashtag, waktu terbaik) | `glm-4.6` |
 
 Penyedia AI lewat endpoint **OpenAI-compatible**: `zai` (Z.ai GLM, bawaan), `openai`, atau `custom` (Ollama, OpenRouter, dsb. via `AI_BASE_URL`). Tanpa `AI_API_KEY`, worker otomatis memakai penyedia `mock` — hasil placeholder tanpa biaya, aman untuk mencoba alur.
+
+## Unggah & unduh berkas bahan
+
+- Form inisiasi dan tab Bahan menerima **berkas nyata** (multipart): audio, foto, video, bahan desain.
+- Berkas disimpan di D1 terpecah **chunk base64 ±64KB** (aman di bawah batas statement D1) dan bisa **diunduh utuh** kembali lewat `GET /api/files/:id`.
+- Batas: **6 MB per berkas**, 10 berkas per unggahan. Untuk berkas lebih besar, daftarkan nama bahan saja (alur produksi tetap berjalan dari metadata/keterangan).
 
 ## Deploy dari nol (±5 menit)
 
@@ -67,14 +80,14 @@ npx wrangler d1 execute flows-agent-db --remote --file=./schema.sql
 # 3) Deploy worker
 npx wrangler deploy
 
-# 4) Login admin + kunci
-npx wrangler secret put ADMIN_EMAIL     # email login admin
-npx wrangler secret put ADMIN_PASSWORD  # kata sandi login admin
+# 4) Login manajer + kunci
+npx wrangler secret put ADMIN_EMAIL     # email login manajer
+npx wrangler secret put ADMIN_PASSWORD  # kata sandi login manajer
 npx wrangler secret put SESSION_SECRET # (disarankan) kunci tanda tangan sesi acak
 npx wrangler secret put AI_API_KEY     # kunci penyedia AI (bila dipakai)
 ```
 
-Upgrade dari v3.x: jalankan `npx wrangler d1 execute flows-agent-db --remote --file=./migrations/2026-12-v4.sql` lalu deploy ulang (migrasi membuat tabel `materials` dan membersihkan data contoh 14 peran lama yang tidak dikenal v4).
+Upgrade dari v4.x: jalankan `npx wrangler d1 execute flows-agent-db --remote --file=./migrations/2026-12-v5.sql` lalu deploy ulang (migrasi menata ulang tabel bahan untuk unggahan manajer + penyimpanan berkas, dan membersihkan data contoh v4).
 
 Login Cloudflare dibutuhkan sekali (`npx wrangler login`) — atau pakai `CLOUDFLARE_API_TOKEN`. Worker akan hidup di `https://flows-agent.<subdomain-anda>.workers.dev`.
 
@@ -88,8 +101,8 @@ Untuk pengembangan lokal: `npx wrangler dev` (jalankan `db:init:local` dulu) dan
 | `AI_API_KEY` | bila bukan mock (`secret`) | Kunci penyedia AI |
 | `AI_BASE_URL` | bila `custom` (`vars`) | Endpoint OpenAI-compatible |
 | `AI_MODEL` | – (`vars`) | Override model global; kosong = default per peran |
-| `ADMIN_EMAIL` | disarankan (`secret`) | Email login admin (default `admin@flows.agent`) |
-| `ADMIN_PASSWORD` | disarankan (`secret`) | Kata sandi login admin; terisi = seluruh app meminta login |
+| `ADMIN_EMAIL` | disarankan (`secret`) | Email login manajer (default `admin@flows.agent`) |
+| `ADMIN_PASSWORD` | disarankan (`secret`) | Kata sandi login manajer; terisi = seluruh app meminta login |
 | `SESSION_SECRET` | – (`secret`) | Kunci HMAC sesi; kosong = diturunkan dari password |
 | `ACCESS_TOKEN` | – (`secret`) | Token programatik `Authorization: Bearer` untuk API |
 | `ALLOW_REVIEWER_AI` | – | `true` = izinkan Reviewer menyelesaikan tugas lepas |
@@ -98,19 +111,21 @@ Untuk pengembangan lokal: `npx wrangler dev` (jalankan `db:init:local` dulu) dan
 
 | Endpoint | Keterangan |
 | --- | --- |
-| `GET /` | Dashboard (login admin bila perlu) |
+| `GET /` | Dashboard (login manajer bila perlu) |
 | `GET /api/health` | Status worker (tanpa auth) |
-| `POST /api/auth/login` · `/logout` · `GET /api/auth/me` | Sesi admin (cookie `fa_session`, HttpOnly) |
-| `GET /api/workers` | Profil 5 AI spesialis (spesialisasi, tugas yang tetap manusia, statistik) + petugas lapangan (manusia) + pembagian per tahap |
-| `POST /api/projects` | Inisiasi proyek `{title, unit, tempat, waktu, picName, picWhatsapp, jenisKegiatan[], kebutuhan[]}` |
+| `POST /api/auth/login` · `/logout` · `GET /api/auth/me` | Sesi manajer (cookie `fa_session`, HttpOnly) |
+| `GET /api/workers` | Profil 8 AI worker (fungsi, kemampuan, statistik) + manajer + pembagian per tahap |
+| `POST /api/projects` | Inisiasi `{title, unit, tempat, waktu, picName, picWhatsapp, jenisKegiatan[], kebutuhan[], jenisBahan}` |
 | `GET /api/projects` | Daftar proyek + progres + jumlah bahan |
-| `GET /api/projects/:id` | Detail proyek: bahan mentah + tugas per tahap + hasil |
-| `POST /api/projects/:id/run-stage` | Jalankan satu tahap `{stage:1-4}` (urutan dijaga server) |
-| `POST /api/projects/:id/continue` | Setujui QC revisi & tutup publikasi |
-| `POST /api/projects/:id/materials` | Daftar bahan mentah petugas lapangan `{jenis, namaFile, keterangan?, petugasLapangan}` |
-| `DELETE /api/projects/:id` | Hapus proyek + tugas + bahannya |
-| `GET /api/materials` | Semua bahan mentah (+ judul proyeknya) |
+| `GET /api/projects/:id` | Detail proyek: bahan + tugas per tahap + hasil |
+| `POST /api/projects/:id/run-stage` | Jalankan satu tahap `{stage:1-5}` (urutan dijaga server) |
+| `POST /api/projects/:id/continue` | Setujui QC revisi & publikasikan |
+| `POST /api/projects/:id/materials` | Daftar bahan tanpa berkas (JSON) `{jenis, namaFile, keterangan?}` |
+| `POST /api/projects/:id/materials/upload` | **Unggah berkas bahan** (multipart: `bahan`, `jenis`, `keterangan?`) |
+| `DELETE /api/projects/:id` | Hapus proyek + tugas + bahan + berkasnya |
+| `GET /api/materials` | Semua bahan (+ judul proyeknya) |
 | `DELETE /api/materials/:id` | Hapus bahan (hanya status `terdaftar`) |
+| `GET /api/files/:id` | **Unduh berkas bahan** (dirakit ulang dari chunk) |
 | `GET /api/tasks` · `POST /api/tasks` | Daftar / buat tugas lepas `{title, brief, role, mode}` |
 | `GET /api/tasks/:id` | Detail tugas |
 | `PATCH /api/tasks/:id` | Ubah `{mode}` atau `{status}` (`pending` mengosongkan hasil) |
@@ -123,21 +138,21 @@ Contoh cepat (klien programatik memakai `ACCESS_TOKEN`, browser cukup login):
 BASE=https://flows-agent.contoh.workers.dev
 TOKEN=token-api-anda
 
-# inisiasi proyek
+# 1) inisiasi proyek — manajer menentukan jenis bahan
 curl -X POST "$BASE/api/projects" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{
     "title":"Sosialisasi SOP Kehumasan","unit":"Bagian Umum","tempat":"Aula Utama",
     "waktu":"2026-12-20T08:00","picName":"Andi","picWhatsapp":"081234567890",
-    "jenisKegiatan":["Peliputan"],"kebutuhan":["Transkrip Teks","Foto Siap Publish"]}'
+    "jenisKegiatan":["Peliputan"],"kebutuhan":["Transkrip Teks"],
+    "jenisBahan":"audio"}'
 
-# petugas lapangan (Budi) menyerahkan bahan — admin mendaftarkan
-curl -X POST "$BASE/api/projects/<id>/materials" -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d '{
-    "jenis":"audio","namaFile":"sambutan-pimpinan.mp3",
-    "keterangan":"durasi 12 menit","petugasLapangan":"Budi"}'
+# 2) manajer mengunggah berkas bahan (multipart)
+curl -X POST "$BASE/api/projects/<id>/materials/upload" \
+  -H "Authorization: Bearer $TOKEN" \
+  -F jenis=audio -F keterangan="rekaman sambutan" -F bahan=@sambutan.mp3
 
-# jalankan tahap 1-4 berurutan
-for s in 1 2 3 4; do
+# 3) AI worker Tahap 1-5 bekerja berantai sampai Publisher
+for s in 1 2 3 4 5; do
   curl -X POST "$BASE/api/projects/<id>/run-stage" -H "Authorization: Bearer $TOKEN" \
     -H 'Content-Type: application/json' -d "{\"stage\":$s}"
 done
@@ -147,9 +162,9 @@ Hasil selalu berprovenance:
 
 ```json
 {
-  "transkrip": "...", "ringkasan": "...", "kutipan": ["..."],
+  "judul": "...", "konten": "...", "caption": "...", "hashtags": ["..."],
   "aiGenerated": {
-    "agent": "flows-agent", "agentVersion": "4.0.0", "role": "Transkriptor",
+    "agent": "flows-agent", "agentVersion": "5.0.0", "role": "EditorKonten",
     "model": "glm-4.6", "provider": "zai", "mode": "ai",
     "promptVersion": "v1", "generatedAt": "2026-12-15T09:00:00.000Z"
   }
@@ -159,7 +174,7 @@ Hasil selalu berprovenance:
 ## Pengujian
 
 ```bash
-npm test        # 67 pengujian: auth, pipeline inisiasi & 4 tahap, 5 executor, provider, API, bahan mentah (D1 palsu)
+npm test        # 70 pengujian: auth, pipeline 5 tahap + unggah/unduh berkas, 8 executor, provider, API (D1 palsu)
 npm run live:check   # uji hidup terhadap BASE_URL nyata (lihat scripts/live-check.mjs)
 ```
 
@@ -168,8 +183,8 @@ Semua logika diuji di Node tanpa Cloudflare — `handleRequest` worker diekspor 
 ## Keamanan
 
 - Setel `ADMIN_PASSWORD` sebelum worker dipakai publik — tanpa itu (dan tanpa `ACCESS_TOKEN`), app terbuka (dev lokal).
-- Sesi admin = cookie `HttpOnly` + `Secure` + `SameSite=Lax`, bertanda tangan HMAC-SHA256, kedaluwarsa 24 jam; kata sandi dibandingkan waktu-konstan.
-- Kunci AI, kata sandi admin, dan token disimpan sebagai **secret** (`wrangler secret put`), bukan `vars` — tidak pernah terekspor ke klien.
+- Sesi manajer = cookie `HttpOnly` + `Secure` + `SameSite=Lax`, bertanda tangan HMAC-SHA256, kedaluwarsa 24 jam; kata sandi dibandingkan waktu-konstan.
+- Kunci AI, kata sandi manajer, dan token disimpan sebagai **secret** (`wrangler secret put`), bukan `vars` — tidak pernah terekspor ke klien.
 - `.dev.vars` dan `.env` ada di `.gitignore` — jangan pernah commit kredensial.
 - **Kunci/token yang pernah tertulis di chat/issue = anggap bocor; revoke segera.**
 - Tanpa dependensi npm = permukaan serangan rantai pasokan nol.
@@ -179,16 +194,16 @@ Semua logika diuji di Node tanpa Cloudflare — `handleRequest` worker diekspor 
 ```
 ├── src/
 │   ├── worker.js        Router REST API + penyaji dashboard (Cloudflare Worker)
-│   ├── dashboard.js     Login + tab Proyek/Bahan Mentah/Tugas/Manajemen Petugas (satu berkas)
-│   ├── auth.js          Login admin + sesi cookie bertanda tangan HMAC
-│   ├── pipeline.js      Inisiasi proyek + bahan mentah + orkestrasi 4 tahap + gerbang QC
+│   ├── dashboard.js     Login + tab Proyek/Bahan/Tugas/Manajemen Petugas (satu berkas)
+│   ├── auth.js          Login manajer + sesi cookie bertanda tangan HMAC
+│   ├── pipeline.js      Inisiasi + unggah bahan (chunk base64) + orkestrasi 5 tahap + gerbang QC
 │   ├── tasks.js         Resolusi mode + pengaman Reviewer + alur eksekusi
-│   ├── db.js            Akses D1 (tabel tasks, projects & materials)
+│   ├── db.js            Akses D1 (tasks, projects, materials, files, file_chunks)
 │   ├── provenance.js    Tanda "dihasilkan AI" pada setiap hasil
-│   ├── executors/       5 AI worker: 4 spesialis produksi (Tahap 2) + Reviewer (Tahap 3)
+│   ├── executors/       8 AI worker: KuratorBahan, 4 spesialis, EditorKonten, Reviewer, Publisher
 │   └── providers/       OpenAI-compatible (zai/openai/custom) + mock
-├── test/                67 pengujian node:test (D1 palsu 3 tabel)
-├── migrations/          Upgrade skema D1 antar versi (v3, v4)
+├── test/                70 pengujian node:test (D1 palsu 5 tabel)
+├── migrations/          Upgrade skema D1 antar versi (v3, v4, v5)
 ├── scripts/live-check.mjs   Uji hidup terhadap deployment
 ├── schema.sql           Skema D1
 └── wrangler.jsonc       Konfigurasi deploy
@@ -197,11 +212,12 @@ Semua logika diuji di Node tanpa Cloudflare — `handleRequest` worker diekspor 
 ## Peta jalan
 
 - [x] v2.x — worker mandiri: dashboard + REST API + mode ai/shadow/human + provenance
-- [x] v3.x — login admin + inisiasi proyek + 14 AI worker 5 tahap + gerbang QC + tab manajemen petugas
-- [x] v4.0 — arsitektur spesialisasi: petugas lapangan (manusia) penyedia bahan mentah, 4 AI spesialis produksi (audio→teks, foto→siap publish, video→teredit, desain→flayer/spanduk), alur 4 tahap, tab Bahan Mentah
-- [ ] v4.1 — peran visi (analisis isi foto/video langsung, model `glm-4.6v`) untuk verifikasi bahan
-- [ ] v4.2 — unggah berkas bahan nyata ke R2 + pemrosesan asli (ASR transkrip, render template foto)
-- [ ] v4.3 — multi-admin dengan peran berbeda (manager/operator/petugas lapangan)
+- [x] v3.x — login admin + inisiasi proyek + 14 AI worker 5 tahap + gerbang QC
+- [x] v4.x — arsitektur spesialisasi: bahan mentah per jenis, 4 spesialis produksi
+- [x] v5.0 — asisten produksi AI penuh: manajer unggah bahan saat inisiasi (berkas nyata tersimpan/unduh), rantai 8 AI worker Tahap 1-5 sampai Publisher
+- [ ] v5.1 — peran visi (analisis isi foto/video langsung, model `glm-4.6v`)
+- [ ] v5.2 — penyimpanan berkas ke R2 (batas >6 MB) + ASR transkrip nyata
+- [ ] v5.3 — integrasi kanal (unggah otomatis ke CMS/sosmed via API resmi)
 
 ## Lisensi
 

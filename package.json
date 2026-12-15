@@ -1,7 +1,7 @@
 {
   "name": "flows-agent",
-  "version": "4.0.0",
-  "description": "Flows Agent — alur produksi kehumasan: petugas lapangan (manusia) menyediakan bahan mentah, 4 AI spesialis produksi mengolahnya (audio→teks, foto→siap publish, video→teredit, bahan→flayer/spanduk), QC + publikasi oleh admin. Cloudflare Workers + D1, tanpa dependensi runtime.",
+  "version": "5.0.0",
+  "description": "Flows Agent — asisten produksi kehumasan berbasis AI worker di setiap tahap: manajer menentukan jenis bahan & mengunggah bahan mentah, lalu 8 AI worker bekerja berantai (KuratorBahan → spesialis produksi → EditorKonten → Reviewer → Publisher) sampai paket siap unggah. Cloudflare Workers + D1, unggah/unduh berkas bahan, tanpa dependensi runtime.",
   "type": "module",
   "private": false,
   "license": "MIT",

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * scripts/live-check.mjs — uji hidup Flows Agent v3 terhadap deployment nyata.
+ * scripts/live-check.mjs — uji hidup Flows Agent v4 terhadap deployment nyata.
  *
  * Pemakaian:
  *   BASE_URL=https://flows-agent.subdomain.workers.dev \
@@ -8,9 +8,10 @@
  *   # atau memakai token programatik:
  *   BASE_URL=... ACCESS_TOKEN=kunci-anda npm run live:check
  *
- * Menguji: health → login admin (bila kredensial disetel) → profil worker →
- * inisiasi proyek 5 tahap → jalankan tahap 1-5 → verifikasi selesai →
- * tugas lepas Reporter → bersih-bersih.
+ * Menguji: health → login admin (bila kredensial disetel) → profil worker
+ * (5 AI spesialis + petugas lapangan) → inisiasi proyek → daftar bahan
+ * mentah → jalankan Tahap 1-4 → verifikasi selesai & bahan jadi →
+ * tugas lepas Transkriptor → bersih-bersih.
  */
 
 const BASE = (process.env.BASE_URL || '').replace(/\/+$/, '')
@@ -61,7 +62,7 @@ const run = async () => {
     `[live-check] health OK — penyedia: ${health.data.provider}, versi ${health.data.version}` +
       (health.data.loginRequired ? ', login diperlukan' : ', mode terbuka')
   )
-  if ((health.data.roles || []).length !== 14) fail('jumlah peran bukan 14')
+  if ((health.data.roles || []).length !== 5) fail('jumlah peran AI bukan 5')
 
   // 2) Login admin (bila kredensial disetel)
   if (PASSWORD) {
@@ -77,30 +78,26 @@ const run = async () => {
     if (salah.status !== 401) fail('password salah seharusnya 401')
   }
 
-  // 3) Profil AI worker
+  // 3) Profil worker: 5 AI spesialis + petugas lapangan (manusia)
   const workers = await api('GET', '/api/workers')
-  if (workers.status !== 200 || (workers.data.workers || []).length !== 14) {
+  if (workers.status !== 200 || (workers.data.workers || []).length !== 5) {
     fail(`profil worker gagal: HTTP ${workers.status} (${(workers.data.workers || []).length} worker)`)
   }
-  console.log(`[live-check] 14 AI worker OK — admin: ${workers.data.admin?.jenis}`)
+  if (!workers.data.lapangan || workers.data.lapangan.jenis !== 'manusia') {
+    fail('petugas lapangan (manusia) tidak tercantum di /api/workers')
+  }
+  console.log(`[live-check] 5 AI spesialis OK — petugas lapangan: ${workers.data.lapangan.jenis}`)
 
-  // 4) Inisiasi proyek 5 tahap
+  // 4) Inisiasi proyek (data kegiatan saja — petugas otomatis per spesialisasi)
   const FORM = {
-    title: 'Uji Hidup Pipeline Produksi',
+    title: 'Uji Hidup Produksi Spesialis',
     unit: 'Live Check',
     tempat: 'Server Produksi',
-    waktu: '2026-12-14T08:00',
+    waktu: '2026-12-15T08:00',
     picName: 'Live Check',
     picWhatsapp: '080000000000',
     jenisKegiatan: ['Peliputan'],
-    kebutuhan: ['Text (article)', 'Publish Web'],
-    assignments: {
-      1: ['Reporter'],
-      2: ['EditorWebArticle'],
-      3: ['EditorTemplateSosialMedia'],
-      4: ['Reviewer'],
-      5: ['PublisherWeb'],
-    },
+    kebutuhan: ['Transkrip Teks', 'Foto Siap Publish', 'Video Short', 'Flayer'],
   }
   const init = await api('POST', '/api/projects', FORM)
   if (init.status !== 201) {
@@ -109,8 +106,33 @@ const run = async () => {
   const pid = init.data.project.id
   console.log(`[live-check] proyek diinisiasi: ${pid}`)
 
-  // 5) Jalankan tahap 1-5 berurutan
-  for (let tahap = 1; tahap <= 5; tahap++) {
+  // Tahap 1 tanpa bahan harus ditolak
+  const tolak = await api('POST', `/api/projects/${pid}/run-stage`, { stage: 1 })
+  if (tolak.status !== 400 || !/bahan/i.test(tolak.data.error || '')) {
+    fail(`tahap 1 tanpa bahan seharusnya 400: HTTP ${tolak.status} ${JSON.stringify(tolak.data).slice(0, 120)}`)
+  }
+  console.log('[live-check] Tahap 1 tanpa bahan ditolak OK (gerbang manusia)')
+
+  // 5) Daftarkan bahan mentah dari petugas lapangan (audio + foto + video + desain)
+  const BAHAN = [
+    { jenis: 'audio', namaFile: 'sambutan-pimpinan.mp3', petugasLapangan: 'Budi', keterangan: 'durasi 12 menit' },
+    { jenis: 'foto', namaFile: 'IMG_0001.jpg', petugasLapangan: 'Sari' },
+    { jenis: 'video', namaFile: 'take-01.mp4', petugasLapangan: 'Dodi' },
+    { jenis: 'desain', namaFile: 'bahan-flayer.zip', petugasLapangan: 'Rina' },
+  ]
+  for (const b of BAHAN) {
+    const daftar = await api('POST', `/api/projects/${pid}/materials`, b)
+    if (daftar.status !== 201) {
+      fail(`daftar bahan ${b.jenis} gagal: HTTP ${daftar.status} ${JSON.stringify(daftar.data).slice(0, 120)}`)
+    }
+  }
+  const bahanRes = await api('GET', '/api/materials')
+  const milik = (bahanRes.data.materials || []).filter((m) => m.projectId === pid)
+  if (milik.length !== 4) fail(`bahan terdaftar ${milik.length}, bukan 4`)
+  console.log('[live-check] 4 bahan mentah dari petugas lapangan terdaftar OK')
+
+  // 6) Jalankan Tahap 1-4 berurutan
+  for (let tahap = 1; tahap <= 4; tahap++) {
     const st = await api('POST', `/api/projects/${pid}/run-stage`, { stage: tahap })
     if (st.status !== 200) {
       fail(`tahap ${tahap} gagal: HTTP ${st.status} ${JSON.stringify(st.data).slice(0, 160)}`)
@@ -121,19 +143,23 @@ const run = async () => {
   if (detail.data.project.status !== 'selesai') {
     fail(`status akhir "${detail.data.project.status}", bukan selesai`)
   }
-  const belum = (detail.data.tasks || []).filter((t) => t.status !== 'completed')
+  const belum = (detail.data.tasks || []).filter((t) => t.status === 'skipped')
   if (belum.length) {
-    fail(`tugas belum selesai: ${belum.map((t) => t.role + ':' + t.status).join(', ')}`)
+    fail(`ada tugas ter-skip padahal semua bahan tersedia: ${belum.map((t) => t.role).join(', ')}`)
   }
-  const pub = detail.data.tasks.find((t) => t.role === 'PublisherWeb')
-  if (!pub?.result?.metaJudul) fail('PublisherWeb tanpa metadata')
-  console.log('[live-check] pipeline penuh OK — 5 tahap selesai, sumber mengalir antar worker')
+  const jadi = (detail.data.materials || []).filter((m) => m.status === 'jadi')
+  if (jadi.length !== 4) {
+    fail(`bahan jadi ${jadi.length}, bukan 4 — produk spesialis tidak tuntas`)
+  }
+  const transkrip = detail.data.tasks.find((t) => t.role === 'Transkriptor')
+  if (!transkrip?.result?.transkrip) fail('Transkriptor tanpa transkrip')
+  console.log('[live-check] alur penuh OK — 4 bahan → produk 4 spesialis → QC → selesai')
 
-  // 6) Tugas lepas Reporter
+  // 7) Tugas lepas Transkriptor (brief sebagai bahan)
   const created = await api('POST', '/api/tasks', {
     title: 'Uji hidup tugas lepas',
-    brief: 'Percobaan otomatis: kegiatan verifikasi papan tugas AI worker.',
-    role: 'Reporter',
+    brief: 'Percobaan otomatis: rekaman wawancara narasumber tunggal durasi 8 menit.',
+    role: 'Transkriptor',
     mode: 'ai',
   })
   if (created.status !== 201) fail(`buat tugas gagal: HTTP ${created.status}`)
@@ -143,7 +169,7 @@ const run = async () => {
   }
   console.log(`[live-check] tugas lepas OK — selesai oleh AI (${runRes.data.task.result.aiGenerated.model})`)
 
-  // 7) Bersih-bersih
+  // 8) Bersih-bersih
   const delTask = await api('DELETE', `/api/tasks/${created.data.task.id}`)
   const delProj = await api('DELETE', `/api/projects/${pid}`)
   if (delTask.status !== 200 || delProj.status !== 200) fail('bersih-bersih gagal')
@@ -151,7 +177,7 @@ const run = async () => {
   // logout bila login
   if (PASSWORD) await api('POST', '/api/auth/logout')
 
-  console.log('[live-check] LULUS: health → login → workers → inisiasi → 5 tahap → selesai → bersih')
+  console.log('[live-check] LULUS: health → login → workers → inisiasi → bahan → 4 tahap → selesai → bersih')
 }
 
 run().catch((err) => fail(err?.stack || String(err)))

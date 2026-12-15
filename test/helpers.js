@@ -2,16 +2,16 @@
  * helpers.js — utilitas pengujian: D1 palsu generik berbasis Map.
  *
  * Mengimplementasikan subset API D1 (prepare/bind/first/all/run) untuk
- * tabel tasks & projects — dipakai src/db.js, cukup untuk menguji worker
- * & pipeline tanpa Cloudflare.
+ * tabel tasks, projects & materials — dipakai src/db.js, cukup untuk
+ * menguji worker & pipeline tanpa Cloudflare.
  */
 
 export function createFakeD1() {
   /** @type {Map<string, Record<string, any>>} */
-  const tables = { tasks: new Map(), projects: new Map() }
+  const tables = { tasks: new Map(), projects: new Map(), materials: new Map() }
 
   function tableOf(sql) {
-    return sql.match(/(?:FROM|INTO|UPDATE) (tasks|projects)/)?.[1] || null
+    return sql.match(/(?:FROM|INTO|UPDATE) (tasks|projects|materials)/)?.[1] || null
   }
 
   function makeStmt(sql) {

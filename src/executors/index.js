@@ -1,64 +1,49 @@
 /**
  * executors/index.js — registry AI worker (peran) + metadata tahap.
  *
- * Peta peran mengikuti alur produksi kehumasan lima tahap:
- *  1 Produksi → 2 Pasca Produksi → 3 Finalization → 4 Review →
- *  5 Publikasi. Setiap peran punya executor dengan prompt khusus,
- *  dan model default per peran (dapat diganti global via env AI_MODEL).
+ * Arsitektur v4 — pembagian peran berdasar SPESIALISASI PRODUKSI:
+ *  - Tahap 1 Pengumpulan Bahan: PETUGAS LAPANGAN (manusia) menyediakan
+ *    bahan mentah — audio, foto, video, bahan desain.
+ *  - Tahap 2 Produksi: AI SPESIALIS mengolah bahan mentah menjadi produk
+ *    jadi (audio→teks, foto→siap publish, video→teredit Short+panjang,
+ *    bahan desain→flayer/spanduk).
+ *  - Tahap 3 Review: AI Reviewer merekomendasikan QC — keputusan manusia.
+ *  - Tahap 4 Publikasi: admin (manusia) mengunggah produk jadi.
  */
 
-import { reporterExecutor } from './reporter.js'
-import { editorWebExecutor } from './editor-web.js'
-import { editorSosmedExecutor } from './editor-sosmed.js'
-import { reviewerExecutor } from './reviewer.js'
-import { photographerExecutor } from './photographer.js'
-import { videographerExecutor } from './videographer.js'
-import { audioExecutor } from './audio.js'
-import { graphicDesignerExecutor } from './graphic-designer.js'
-import { editorVideoExecutor } from './editor-video.js'
+import { transkriptorExecutor } from './transkriptor.js'
 import { editorFotoExecutor } from './editor-foto.js'
-import { streamingOperatorExecutor } from './streaming-operator.js'
-import { podcastOperatorExecutor } from './podcast-operator.js'
-import { publisherWebExecutor } from './publisher-web.js'
-import { publisherSocialMediaExecutor } from './publisher-socialmedia.js'
+import { editorVideoExecutor } from './editor-video.js'
+import { desainerExecutor } from './desainer.js'
+import { reviewerExecutor } from './reviewer.js'
 
 export const EXECUTORS = {
-  // Tahap 1 — Produksi
-  Reporter: reporterExecutor,
-  Photographer: photographerExecutor,
-  Videographer: videographerExecutor,
-  Audio: audioExecutor,
-  GraphicDesigner: graphicDesignerExecutor,
-  // Tahap 2 — Pasca Produksi
-  EditorVideo: editorVideoExecutor,
-  EditorWebArticle: editorWebExecutor,
+  // Tahap 2 — Produksi (AI spesialis; Tahap 1 dikerjakan petugas lapangan manusia)
+  Transkriptor: transkriptorExecutor,
   EditorFoto: editorFotoExecutor,
-  StreamingOperator: streamingOperatorExecutor,
-  PodcastOperator: podcastOperatorExecutor,
-  // Tahap 3 — Finalization
-  EditorTemplateSosialMedia: editorSosmedExecutor,
-  // Tahap 4 — Review
+  EditorVideo: editorVideoExecutor,
+  DesainerGrafis: desainerExecutor,
+  // Tahap 3 — Review
   Reviewer: reviewerExecutor,
-  // Tahap 5 — Publikasi
-  PublisherWeb: publisherWebExecutor,
-  PublisherSocialMedia: publisherSocialMediaExecutor,
 }
 
-/** Nama tahap produksi (mengikuti alur kerja kehumasan). */
+/** Nama tahap alur produksi (Tahap 1 & 4 dikerjakan manusia, tanpa AI). */
 export const STAGES = {
-  1: 'Produksi',
-  2: 'Pasca Produksi',
-  3: 'Finalization',
-  4: 'Review',
-  5: 'Publikasi',
+  1: 'Pengumpulan Bahan',
+  2: 'Produksi',
+  3: 'Review',
+  4: 'Publikasi',
 }
+
+/** Jenis bahan mentah dari petugas lapangan. */
+export const JENIS_BAHAN = ['audio', 'foto', 'video', 'desain']
 
 /** Peran → nomor tahap. */
 export const ROLE_STAGE = Object.fromEntries(
   Object.entries(EXECUTORS).map(([role, ex]) => [role, ex.stage])
 )
 
-/** Peran yang tersedia untuk dipilih di dashboard/API. */
+/** Peran yang tersedia untuk tugas lepas di dashboard/API. */
 export const AVAILABLE_ROLES = Object.keys(EXECUTORS)
 
 /** Metadata tahap sebuah peran: {tahap, nama} atau null. */
@@ -77,22 +62,28 @@ export function roleGroups() {
   }))
 }
 
-/** Model default per peran (teks = GLM-4.6; visi dijadwalkan v2.2). */
+/** Petugas lapangan — MANUSIA penyedia bahan mentah (bukan AI worker). */
+export const FIELD_CREW = {
+  peran: 'Petugas Lapangan',
+  jenis: 'manusia',
+  tugas:
+    'Petugas manusia di lapangan merekam & menyerahkan bahan mentah (audio, foto, video, ' +
+    'bahan desain) sebagai bahan kerja AI spesialis produksi.',
+  perJenis: {
+    audio: 'Merekam audio liputan (wawancara, sambutan, suasana).',
+    foto: 'Memotret dokumentasi foto kegiatan di lokasi.',
+    video: 'Merekam video mentah kegiatan dari beberapa sudut.',
+    desain: 'Mengumpulkan bahan desain: logo, teks acuan, foto acuan.',
+  },
+}
+
+/** Model default per peran (teks = GLM-4.6). */
 export const ROLE_MODEL_DEFAULTS = {
-  Reporter: 'glm-4.6',
-  Photographer: 'glm-4.6',
-  Videographer: 'glm-4.6',
-  Audio: 'glm-4.6',
-  GraphicDesigner: 'glm-4.6',
-  EditorVideo: 'glm-4.6',
-  EditorWebArticle: 'glm-4.6',
+  Transkriptor: 'glm-4.6',
   EditorFoto: 'glm-4.6',
-  StreamingOperator: 'glm-4.6',
-  PodcastOperator: 'glm-4.6',
-  EditorTemplateSosialMedia: 'glm-4.6',
+  EditorVideo: 'glm-4.6',
+  DesainerGrafis: 'glm-4.6',
   Reviewer: 'glm-4.6',
-  PublisherWeb: 'glm-4.6',
-  PublisherSocialMedia: 'glm-4.6',
 }
 
 /** Model global override (env AI_MODEL) menang atas default per peran. */
@@ -105,9 +96,15 @@ export function executorFor(role) {
   return EXECUTORS[role] || null
 }
 
+/** Jenis bahan yang diproses sebuah peran AI spesialis ('' untuk non-spesialis). */
+export function bahanFor(role) {
+  return EXECUTORS[role]?.bahan || ''
+}
+
 /**
  * Profil semua AI worker untuk tab Manajemen Petugas & API /api/workers:
- * peran, tahap, fungsi, kemampuan, tugas yang tetap manusia, model, jenis.
+ * peran, tahap, spesialisasi (bahan → produk), fungsi, kemampuan, tugas
+ * yang tetap manusia, model.
  */
 export function workerProfiles() {
   return AVAILABLE_ROLES.map((role) => {
@@ -117,6 +114,8 @@ export function workerProfiles() {
       jenis: 'ai',
       tahap: ex.stage,
       namaTahap: STAGES[ex.stage],
+      bahan: ex.bahan || null,
+      produk: ex.produk || null,
       fungsi: ex.fungsi,
       kemampuan: ex.kemampuan,
       manusia: ex.manusia,
@@ -126,22 +125,66 @@ export function workerProfiles() {
 }
 
 /**
- * Ringkasan pembagian peran per tahap untuk tab Manajemen Petugas:
- * apa yang dikerjakan AI, dan apa yang tetap harus manusia.
+ * Pembagian peran per tahap untuk tab Manajemen Petugas: bagian MANUSIA
+ * (petugas lapangan & admin) dan bagian AI (spesialis produksi + reviewer).
  */
 export function stageDivisions() {
-  const perTahap = {}
+  const aiPerTahap = {}
   for (const role of AVAILABLE_ROLES) {
     const ex = EXECUTORS[role]
-    ;(perTahap[ex.stage] = perTahap[ex.stage] || []).push({
+    ;(aiPerTahap[ex.stage] = aiPerTahap[ex.stage] || []).push({
       role,
+      bahan: ex.bahan || null,
+      produk: ex.produk || null,
       tugasAI: ex.fungsi,
       tugasManusia: ex.manusia,
     })
   }
-  return Object.entries(STAGES).map(([tahap, nama]) => ({
-    tahap: Number(tahap),
-    nama,
-    ai: perTahap[Number(tahap)] || [],
-  }))
+  return [
+    {
+      tahap: 1,
+      nama: STAGES[1],
+      manusia: [
+        { peran: FIELD_CREW.peran, tugas: FIELD_CREW.tugas },
+        ...Object.entries(FIELD_CREW.perJenis).map(([jenis, tugas]) => ({
+          peran: `Petugas bahan ${jenis}`,
+          tugas,
+        })),
+      ],
+      ai: [],
+    },
+    {
+      tahap: 2,
+      nama: STAGES[2],
+      manusia: [
+        {
+          peran: FIELD_CREW.peran,
+          tugas: 'Menyediakan bahan mentah — AI spesialis tanpa bahan otomatis melewatkan tugasnya.',
+        },
+      ],
+      ai: aiPerTahap[2] || [],
+    },
+    {
+      tahap: 3,
+      nama: STAGES[3],
+      manusia: [
+        {
+          peran: 'Admin',
+          tugas: 'Keputusan akhir QC (setuju/revisi) — pengaman sistem memaksa AI hanya merekomendasikan.',
+        },
+      ],
+      ai: aiPerTahap[3] || [],
+    },
+    {
+      tahap: 4,
+      nama: STAGES[4],
+      manusia: [
+        {
+          peran: 'Admin',
+          tugas: 'Mengunggah produk jadi (transkrip, foto, video, desain) ke web/sosmed & memantau tayangan.',
+        },
+      ],
+      ai: [],
+    },
+  ]
 }

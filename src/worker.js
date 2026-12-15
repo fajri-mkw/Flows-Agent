@@ -10,13 +10,16 @@
  *   POST   /api/auth/login       → login admin {email, password} → cookie sesi
  *   POST   /api/auth/logout      → hapus sesi
  *   GET    /api/auth/me          → identitas admin saat ini
- *   GET    /api/workers          → profil 14 AI worker (fungsi & kemampuan)
- *   POST   /api/projects         → inisiasi proyek (pilih petugas per tahap)
+ *   GET    /api/workers          → profil AI worker + pembagian per tahap
+ *   POST   /api/projects         → inisiasi proyek (data kegiatan)
  *   GET    /api/projects         → daftar proyek + progres
- *   GET    /api/projects/:id     → detail proyek (tugas per tahap)
+ *   GET    /api/projects/:id     → detail proyek (bahan + tugas per tahap)
  *   POST   /api/projects/:id/run-stage  → jalankan satu tahap {stage}
- *   POST   /api/projects/:id/continue  → setujui QC revisi & lanjut publikasi
- *   DELETE /api/projects/:id     → hapus proyek + tugasnya
+ *   POST   /api/projects/:id/continue  → setujui QC revisi & tutup publikasi
+ *   POST   /api/projects/:id/materials  → daftar bahan mentah petugas lapangan
+ *   DELETE /api/projects/:id     → hapus proyek + tugas + bahannya
+ *   GET    /api/materials        → semua bahan mentah
+ *   DELETE /api/materials/:id    → hapus bahan (hanya status terdaftar)
  *   GET    /api/tasks            → daftar tugas
  *   POST   /api/tasks            → buat tugas lepas {title, brief, role, mode, sourceTaskId}
  *   GET    /api/tasks/:id        → detail tugas
@@ -30,7 +33,14 @@
 
 import { DASHBOARD_HTML } from './dashboard.js'
 import { AGENT_VERSION } from './provenance.js'
-import { AVAILABLE_ROLES, roleGroups, stageFor, workerProfiles, stageDivisions } from './executors/index.js'
+import {
+  AVAILABLE_ROLES,
+  FIELD_CREW,
+  roleGroups,
+  stageFor,
+  workerProfiles,
+  stageDivisions,
+} from './executors/index.js'
 import {
   insertTask,
   listTasks,
@@ -38,6 +48,9 @@ import {
   updateTask,
   deleteTask,
   listTasksByProject,
+  listMaterials,
+  getMaterial,
+  deleteMaterial,
 } from './db.js'
 import { runTask, UserError, SkipTaskError } from './tasks.js'
 import {
@@ -48,6 +61,7 @@ import {
 } from './auth.js'
 import {
   initiateProject,
+  registerMaterial,
   projectDetail,
   listProjectSummaries,
   runStage,
@@ -120,7 +134,7 @@ export async function handleRequest(request, env) {
       return jsonResponse({ email: auth.email, via: auth.via })
     }
 
-    // ── profil AI worker (manajemen petugas) ──
+    // ── profil worker + pembagian peran manusia/AI per tahap ──
     if (path === '/api/workers' && request.method === 'GET') {
       await requireAuth(request, env)
       const tasks = await listTasks(env.DB, { limit: 1000 })
@@ -141,12 +155,40 @@ export async function handleRequest(request, env) {
           jenis: 'manusia',
           peran: 'Admin',
           tugas:
-            'Login, inisiasi proyek & pemilihan petugas per tahap, keputusan akhir QC Reviewer, ' +
-            'tombol lanjut publikasi, dan pengelolaan tugas lepas.',
+            'Login, inisiasi proyek (data kegiatan), pendaftaran bahan mentah atas nama petugas ' +
+            'lapangan, keputusan akhir QC Reviewer, dan penegasan publikasi produk jadi.',
         },
+        lapangan: FIELD_CREW,
         workers: profil,
         tahapan: stageDivisions(),
       })
+    }
+
+    // ── bahan mentah (semua proyek) ──
+    if (path === '/api/materials' && request.method === 'GET') {
+      await requireAuth(request, env)
+      const projects = await listProjectSummaries(env.DB)
+      const byId = new Map(projects.map((p) => [p.id, p]))
+      const bahan = await listMaterials(env.DB, { limit: 500 })
+      return jsonResponse({
+        materials: bahan.map((m) => ({
+          ...m,
+          judulProyek: byId.get(m.projectId)?.title || null,
+        })),
+      })
+    }
+    const mm = path.match(/^\/api\/materials\/([^/]+)$/)
+    if (mm && request.method === 'DELETE') {
+      await requireAuth(request, env)
+      const bahan = await getMaterial(env.DB, decodeURIComponent(mm[1]))
+      if (!bahan) return jsonResponse({ error: 'Bahan tidak ditemukan' }, 404)
+      if (bahan.status !== 'terdaftar') {
+        throw new UserError(
+          `Bahan berstatus "${bahan.status}" tidak bisa dihapus — hanya bahan terdaftar yang dapat dihapus.`
+        )
+      }
+      await deleteMaterial(env.DB, bahan.id)
+      return jsonResponse({ success: true })
     }
 
     // ── proyek (inisiasi & orkestrasi tahap) ──
@@ -162,7 +204,7 @@ export async function handleRequest(request, env) {
       }
     }
 
-    const mp = path.match(/^\/api\/projects\/([^/]+)(\/run-stage|\/continue)?$/)
+    const mp = path.match(/^\/api\/projects\/([^/]+)(\/run-stage|\/continue|\/materials)?$/)
     if (mp) {
       await requireAuth(request, env)
       const id = decodeURIComponent(mp[1])
@@ -176,6 +218,11 @@ export async function handleRequest(request, env) {
         const detail = await continueProject(env.DB, env, id)
         if (!detail) return jsonResponse({ error: 'Proyek tidak ditemukan' }, 404)
         return jsonResponse(detail)
+      }
+      if (mp[2] === '/materials' && request.method === 'POST') {
+        const body = await readJson(request)
+        const bahan = await registerMaterial(env.DB, id, body)
+        return jsonResponse({ material: bahan }, 201)
       }
       if (!mp[2] && request.method === 'GET') {
         const detail = await projectDetail(env.DB, id)

@@ -1,9 +1,10 @@
 /**
- * executors/editor-video.js — AI Editor Video (Tahap 2 - Pasca Produksi).
+ * executors/editor-video.js — AI Editor Video (spesialis video → siap publish).
  *
- * Menyusun outline editing video: urutan adegan, struktur durasi, dan
- * catatan teknis — dari brief dan/atau naskah tugas sumber (biasanya
- * hasil Reporter/Videographer).
+ * Bahan mentah: video mentah dari petugas lapangan (manusia).
+ * Produk jadi: resep editing dua versi siap publish — Short vertikal
+ * (9:16, <60 detik) dan versi panjang (16:9) + langkah editing + caption.
+ * Tanpa bahan video → tugas dilewati dengan alasan.
  */
 
 import { SkipTaskError } from './base.js'
@@ -11,69 +12,100 @@ import { SkipTaskError } from './base.js'
 export const editorVideoExecutor = {
   role: 'EditorVideo',
   stage: 2,
-  fungsi: "Menyusun outline editing video dari naskah/brief kegiatan.",
+  bahan: 'video',
+  produk: 'Video teredit siap publish — Short (9:16) + versi panjang (16:9)',
+  fungsi: 'Mengedit video mentah menjadi video siap publish: versi Short dan versi panjang.',
   kemampuan: [
-    "Urutan segmen + perkiraan durasi",
-    "Kebutuhan b-roll & musik latar",
-    "Lower-third nama pembicara",
+    'Resep versi Short (9:16, <60 detik, hook pembuka)',
+    'Resep versi panjang (16:9, kronologis lengkap)',
+    'Langkah editing + caption siap publish',
   ],
-  manusia: "Mengedit video di software editing (Premiere/CapCut) sesuai outline AI.",
+  manusia: 'Merekam video di lapangan; rendering final di software editing tetap milik manusia.',
   promptVersion: 'v1',
   temperature: 0.4,
-  maxTokens: 1400,
+  maxTokens: 2200,
 
   buildContext(task, deps) {
+    const bahan = (deps?.materials || []).filter((m) => m.jenis === 'video')
     const brief = String(task.brief || '').trim()
-    if (!brief) {
-      throw new SkipTaskError('Brief kosong — EditorVideo butuh pokok bahasan untuk menyusun outline.')
+    if (bahan.length === 0) {
+      if (task.projectId) {
+        throw new SkipTaskError(
+          'Belum ada bahan video dari petugas lapangan — EditorVideo tidak punya bahan untuk diproses.'
+        )
+      }
+      if (!brief) {
+        throw new SkipTaskError('Brief kosong — EditorVideo butuh keterangan video mentah.')
+      }
     }
-    const source = deps?.sourceTask || null
     return {
       judulTugas: task.title,
       brief,
-      judulSumber: source?.result?.judul || source?.title || '',
-      naskahSumber: String(source?.result?.naskah || '').slice(0, 1500),
+      daftarBahan: bahan.map(
+        (m) =>
+          `${m.namaFile} — petugas: ${m.petugasLapangan}` +
+          (m.keterangan ? ` — catatan: ${m.keterangan}` : '')
+      ),
     }
   },
 
   buildMessages(ctx) {
+    const bahan = ctx.daftarBahan.length
+      ? `Video mentah dari petugas lapangan:\n- ${ctx.daftarBahan.join('\n- ')}`
+      : `Keterangan video: ${ctx.brief}`
     return [
       {
         role: 'system',
         content:
-          'Anda adalah Editor Video kehumasan organisasi publik. Susun outline editing video: ' +
-          'urutan segmen (pembuka, isi, penutup), perkiraan durasi tiap segmen, kebutuhan b-roll, ' +
-          'dan musik latar. Jangan menambah fakta baru di luar naskah/brief. Jawab HANYA dengan JSON ' +
-          '{"outlineEditing": string[], "catatanTeknis": string}. outlineEditing 4-8 butir berurutan.',
+          'Anda adalah Editor Video kehumasan profesional. Anda menyusun resep editing lengkap ' +
+          'dari video mentah petugas lapangan menjadi dua versi siap publish: Short vertikal ' +
+          '9:16 (maksimal 60 detik, hook kuat di 3 detik pertama, teks layar) dan versi panjang ' +
+          '16:9 (kronologis lengkap). Jawab HANYA dengan JSON valid berbentuk ' +
+          '{"versiShort": string, "versiPanjang": string, "langkahEditing": string[], ' +
+          '"caption": string, "hashtags": string[]} — versiShort & versiPanjang masing-masing ' +
+          'minimal 40 karakter (konsep + alur + durasi), langkahEditing minimal 3 butir, ' +
+          'caption minimal 20 karakter, hashtags minimal 2 butir.',
       },
       {
         role: 'user',
         content:
-          `Susun outline editing video untuk kegiatan berikut.\n\n` +
-          `Judul tugas: ${ctx.judulTugas}\n` +
-          (ctx.judulSumber ? `Judul berita terkait: ${ctx.judulSumber}\n` : '') +
-          (ctx.naskahSumber ? `Cuplikan naskah: ${ctx.naskahSumber}\n` : '') +
-          `Brief: ${ctx.brief}\n\n` +
-          `Jawab hanya dengan JSON {"outlineEditing": ["...", "..."], "catatanTeknis": "..."}.`,
+          `Susun resep editing dua versi dari video mentah berikut.\n\n` +
+          `Judul tugas: ${ctx.judulTugas}\n${bahan}\n` +
+          (ctx.brief ? `Brief kegiatan: ${ctx.brief}\n` : '') +
+          `\nJawab hanya dengan JSON {"versiShort": "...", "versiPanjang": "...", "langkahEditing": ["..."], "caption": "...", "hashtags": ["..."]}.`,
       },
     ]
   },
 
   parseOutput(out) {
-    const outlineEditing = Array.isArray(out?.outlineEditing)
-      ? out.outlineEditing.map((s) => String(s).trim()).filter(Boolean)
+    if (!out || typeof out !== 'object') {
+      throw new Error('EditorVideo: keluaran bukan objek JSON')
+    }
+    const versiShort = String(out.versiShort || '').trim()
+    const versiPanjang = String(out.versiPanjang || '').trim()
+    const langkahEditing = Array.isArray(out.langkahEditing)
+      ? out.langkahEditing.map((s) => String(s).trim()).filter(Boolean).slice(0, 12)
       : []
-    if (outlineEditing.length < 3) throw new Error('EditorVideo: outline minimal 3 butir')
-    const catatanTeknis = String(out?.catatanTeknis || '').trim()
-    if (catatanTeknis.length < 10) throw new Error('EditorVideo: catatan teknis terlalu pendek')
-    return { outlineEditing, catatanTeknis }
+    const caption = String(out.caption || '').trim()
+    const hashtags = Array.isArray(out.hashtags)
+      ? out.hashtags.map((s) => String(s).trim()).filter(Boolean).slice(0, 10)
+      : []
+    if (versiShort.length < 40) throw new Error('EditorVideo: resep versi Short terlalu pendek')
+    if (versiPanjang.length < 40) throw new Error('EditorVideo: resep versi panjang terlalu pendek')
+    if (langkahEditing.length < 3) throw new Error('EditorVideo: minimal 3 langkah editing')
+    if (caption.length < 20) throw new Error('EditorVideo: caption terlalu pendek')
+    if (hashtags.length < 2) throw new Error('EditorVideo: minimal 2 hashtag')
+    return { versiShort, versiPanjang, langkahEditing, caption, hashtags }
   },
 
   buildResult(output) {
     return {
-      outlineEditing: output.outlineEditing,
-      catatanTeknis: output.catatanTeknis,
-      catatan: 'Outline AI — eksekusi editing tetap oleh editor video manusia.',
+      versiShort: output.versiShort,
+      versiPanjang: output.versiPanjang,
+      langkahEditing: output.langkahEditing,
+      caption: output.caption,
+      hashtags: output.hashtags,
+      catatan: 'Resep editing dua versi siap — rendering di software tetap manusia.',
     }
   },
 }

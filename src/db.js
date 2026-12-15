@@ -1,9 +1,9 @@
 /**
- * db.js — akses D1 (Cloudflare) untuk tabel tasks & projects.
+ * db.js — akses D1 (Cloudflare) untuk tabel tasks, projects & materials.
  *
  * Semua fungsi menerima objek `db` (binding env.DB) sehingga mudah
  * diuji dengan implementasi palsu di test/. Baris kolom snake_case
- * dipetakan ke bentuk kameled (task/project) untuk API & executor.
+ * dipetakan ke bentuk kameled (task/project/material) untuk API & executor.
  */
 
 const LIST_LIMIT = 200
@@ -194,5 +194,94 @@ export async function updateProject(db, id, fields) {
 
 export async function deleteProject(db, id) {
   await db.prepare(`DELETE FROM tasks WHERE project_id = ?`).bind(id).run()
+  await db.prepare(`DELETE FROM materials WHERE project_id = ?`).bind(id).run()
   await db.prepare(`DELETE FROM projects WHERE id = ?`).bind(id).run()
+}
+
+// ── materials (bahan mentah dari petugas lapangan) ──
+
+/** Baris D1 → objek bahan mentah. */
+export function materialFromRow(row) {
+  if (!row) return null
+  return {
+    id: String(row.id),
+    projectId: row.project_id ? String(row.project_id) : null,
+    jenis: String(row.jenis || ''),
+    namaFile: String(row.nama_file || ''),
+    keterangan: String(row.keterangan || ''),
+    petugasLapangan: String(row.petugas_lapangan || ''),
+    status: String(row.status || 'terdaftar'), // terdaftar | diproses | jadi
+    createdAt: Number(row.created_at || 0),
+    updatedAt: Number(row.updated_at || 0),
+  }
+}
+
+export async function insertMaterial(db, m) {
+  await db
+    .prepare(
+      `INSERT INTO materials (id, project_id, jenis, nama_file, keterangan, petugas_lapangan, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      m.id,
+      m.projectId,
+      m.jenis,
+      m.namaFile,
+      m.keterangan,
+      m.petugasLapangan,
+      m.status,
+      m.createdAt,
+      m.updatedAt
+    )
+    .run()
+  return m
+}
+
+/** Semua bahan mentah (terbaru dulu), opsional per proyek. */
+export async function listMaterials(db, { projectId = null, limit = LIST_LIMIT } = {}) {
+  const rows = projectId
+    ? await db
+        .prepare(`SELECT * FROM materials WHERE project_id = ? ORDER BY created_at DESC LIMIT ?`)
+        .bind(projectId, limit)
+        .all()
+    : await db.prepare(`SELECT * FROM materials ORDER BY created_at DESC LIMIT ?`).bind(limit).all()
+  return (rows.results || []).map(materialFromRow)
+}
+
+/** Semua bahan satu proyek, urut pendaftaran. */
+export async function listMaterialsByProject(db, projectId) {
+  const rows = await db
+    .prepare(`SELECT * FROM materials WHERE project_id = ? ORDER BY created_at ASC`)
+    .bind(projectId)
+    .all()
+  return (rows.results || []).map(materialFromRow)
+}
+
+export async function getMaterial(db, id) {
+  const row = await db.prepare(`SELECT * FROM materials WHERE id = ?`).bind(id).first()
+  return materialFromRow(row)
+}
+
+/** Perbarui kolom bahan yang sah. */
+export async function updateMaterial(db, id, fields) {
+  const allowed = ['status']
+  const sets = []
+  const args = []
+  for (const k of allowed) {
+    if (k in fields) {
+      sets.push(`${k} = ?`)
+      args.push(fields[k])
+    }
+  }
+  if (sets.length === 0) return
+  sets.push('updated_at = ?')
+  args.push(Date.now(), id)
+  await db
+    .prepare(`UPDATE materials SET ${sets.join(', ')} WHERE id = ?`)
+    .bind(...args)
+    .run()
+}
+
+export async function deleteMaterial(db, id) {
+  await db.prepare(`DELETE FROM materials WHERE id = ?`).bind(id).run()
 }

@@ -7,8 +7,8 @@ import { insertTask, getTask, updateTask } from '../src/db.js'
 const T = (over = {}) => ({
   id: 't1', title: 'Rapat Koordinasi Tahunan',
   brief: 'Evaluasi kinerja tahunan dan rencana kerja unit kehumasan.',
-  role: 'Reporter', mode: 'shadow', status: 'pending',
-  sourceTaskId: null, result: null, createdAt: 1, updatedAt: 1,
+  role: 'Transkriptor', mode: 'shadow', status: 'pending',
+  sourceTaskId: null, projectId: null, result: null, createdAt: 1, updatedAt: 1,
   ...over,
 })
 
@@ -58,7 +58,7 @@ test('runTask: shadow menghasilkan draf (pending) dengan penanda draft', async (
   assert.equal(out.status, 'pending')
   assert.equal(out.result.draft, true)
   assert.equal(out.result.aiGenerated.mode, 'shadow')
-  assert.ok(out.result.naskah)
+  assert.ok(out.result.transkrip)
 })
 
 test('runTask: ai menyelesaikan tugas dengan provenance', async () => {
@@ -71,33 +71,35 @@ test('runTask: ai menyelesaikan tugas dengan provenance', async () => {
   assert.equal(out.result.aiGenerated.agent, 'flows-agent')
 })
 
-test('runTask: editor tanpa naskah sumber → SkipTaskError', async () => {
+test('runTask: spesialis tugas proyek tanpa bahan → SkipTaskError', async () => {
   const db = createFakeD1()
-  const task = T({ role: 'EditorWebArticle', sourceTaskId: 't0' })
+  const task = T({ role: 'EditorVideo', projectId: 'p1' })
   await insertTask(db, task)
-  // tugas sumber tidak punya naskah
-  await insertTask(db, T({ id: 't0', role: 'Reporter', status: 'completed', result: { link: 'https://x' } }))
   await assert.rejects(() => runTask({ db, task, env: testEnv({ DB: db }) }), { name: 'SkipTaskError' })
 })
 
-test('runTask: editor dengan sumber ber-naskah berhasil', async () => {
+test('runTask: spesialis dengan bahan materials di deps berhasil', async () => {
   const db = createFakeD1()
-  // insertTask selalu menyimpan result NULL (tugas baru) — set hasil
-  // tugas sumber lewat updateTask seperti alur nyata.
-  await insertTask(db, T({ id: 't0', role: 'Reporter' }))
-  await updateTask(db, 't0', {
-    status: 'completed',
-    result: { judul: 'J', naskah: 'Naskah asli yang panjang dan layak untuk disunting lebih lanjut.' },
-  })
-  const task = T({ role: 'EditorWebArticle', sourceTaskId: 't0' })
+  const task = T({ role: 'EditorFoto', mode: 'ai', projectId: 'p1' })
   await insertTask(db, task)
-  const out = await runTask({ db, task, env: testEnv({ DB: db }) })
-  assert.ok(out.result.naskah.length >= 150)
+  const out = await runTask({
+    db, task, env: testEnv({ DB: db }),
+    deps: {
+      materials: [{
+        id: 'm1', projectId: 'p1', jenis: 'foto', namaFile: 'IMG_0001.jpg',
+        keterangan: 'foto sambutan', petugasLapangan: 'Sari', status: 'terdaftar',
+      }],
+    },
+  })
+  assert.equal(out.status, 'completed')
+  assert.ok(out.result.daftarPengolahan.length >= 2)
 })
 
 test('runTask: reviewer mengambil tugas selesai sebagai konteks', async () => {
   const db = createFakeD1()
-  await insertTask(db, T({ id: 't0', status: 'completed', result: { naskah: 'isi' } }))
+  // insertTask selalu menyimpan result NULL — set hasil lewat updateTask (alur nyata)
+  await insertTask(db, T({ id: 't0' }))
+  await updateTask(db, 't0', { status: 'completed', result: { transkrip: 'isi' } })
   const task = T({ role: 'Reviewer', mode: 'ai' })
   await insertTask(db, task)
   // pengaman memaksa shadow walau mode ai

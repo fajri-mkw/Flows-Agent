@@ -6,7 +6,7 @@
  * versi prompt berapa.
  */
 
-export const AGENT_VERSION = '3.0.1'
+export const AGENT_VERSION = '4.0.0'
 
 /**
  * Bangun objek provenance.

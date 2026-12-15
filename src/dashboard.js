@@ -105,6 +105,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   .badge.st-pending { color: var(--warn); }
   .badge.st-completed { color: var(--ok); border-color: var(--ok); }
   .badge.st-skipped { color: var(--muted); border-color: var(--muted); }
+  .badge.st-terdaftar { color: #c9a86f; border-color: #c9a86f; }
+  .badge.st-diproses { color: var(--accent2); border-color: var(--accent2); }
+  .badge.st-jadi { color: var(--ok); border-color: var(--ok); }
   .brief { color: var(--muted); font-size: 0.86rem; margin: 0; white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .result { border-top: 1px dashed var(--line); padding-top: 0.55rem; font-size: 0.88rem; }
   .result .judul { font-weight: 600; margin: 0 0 0.3rem; }
@@ -187,11 +190,12 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     <div class="logo">◆</div>
     <div>
       <h1>Flows Agent</h1>
-      <p>Sistem produksi kehumasan dengan AI worker per tahap</p>
+      <p>Lapangan manusia menyediakan bahan · AI spesialis mengolah menjadi produk</p>
     </div>
   </div>
   <nav class="tabs">
     <button id="tabBtnProyek" class="aktif">📁 Proyek</button>
+    <button id="tabBtnBahan">🎙️ Bahan Mentah</button>
     <button id="tabBtnTugas">🗒️ Tugas</button>
     <button id="tabBtnPetugas">👥 Manajemen Petugas</button>
   </nav>
@@ -208,9 +212,10 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     <section class="card">
       <h2 style="margin-top:0">Inisiasi Proyek Produksi</h2>
       <p class="meta" style="margin-top:0">
-        Isi data kegiatan, pilih AI worker untuk tiap tahap, lalu para worker
-        langsung bertugas berurutan: Produksi → Pasca Produksi → Finalization →
-        Review → Publikasi.
+        Isi data kegiatan. Alur produksi: <b>Tahap 1</b> petugas lapangan (manusia)
+        menyerahkan bahan mentah → <b>Tahap 2</b> AI spesialis produksi mengolahnya
+        (audio→teks, foto→siap publish, video→teredit, bahan→flayer/spanduk) →
+        <b>Tahap 3</b> QC Reviewer (keputusan admin) → <b>Tahap 4</b> publikasi oleh admin.
       </p>
       <form id="formProyek">
         <label>Judul Proyek / Liputan
@@ -241,14 +246,8 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
         <label>Kebutuhan Output
           <div class="chips" id="pOutput"></div>
         </label>
-        <div class="toggle-bar">
-          <label><input type="checkbox" id="pFast"> <b>⚡ Fast Track</b></label>
-          <span class="meta">Hanya Tahap 5 (Publikasi) dikerjakan — tahap lain otomatis dilewati.</span>
-        </div>
-        <label style="margin-bottom:0.4rem">Pilih petugas (AI worker) per tahap</label>
-        <div class="tahap-grid" id="pTahapGrid"></div>
-        <p class="meta" id="pTahapHint" style="margin:0.6rem 0">Mode sekuensial: wajib memilih petugas di setiap tahapan agar alur berjalan tanpa hambatan.</p>
-        <button class="primary" type="submit" id="btnInisiasi">🚀 Inisiasi — Worker Langsung Bertugas</button>
+        <button class="primary" type="submit" id="btnInisiasi">🚀 Inisiasi Proyek</button>
+        <p class="meta" style="margin:0.6rem 0 0">Setelah inisiasi: daftarkan bahan mentah dari petugas lapangan di tab <b>Bahan Mentah</b>, lalu jalankan tahap berikutnya dari kartu proyek.</p>
       </form>
     </section>
 
@@ -257,6 +256,48 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
       <button class="ghost" id="btnRefreshProyek">Muat ulang</button>
     </div>
     <div class="list" id="listProyek"></div>
+  </section>
+
+  <!-- TAB BAHAN MENTAH -->
+  <section id="tabBahan" class="hidden">
+    <section class="card">
+      <h2 style="margin-top:0">Pendaftaran Bahan Mentah</h2>
+      <p class="meta" style="margin-top:0">
+        Bahan mentah diserahkan oleh <b>petugas lapangan (manusia)</b> — rekaman audio,
+        foto, video mentah, dan bahan desain. Setiap bahan didaftarkan atas nama petugas
+        yang merekamnya; AI spesialis produksi hanya mengolah bahan yang sudah terdaftar.
+      </p>
+      <form id="formBahan">
+        <label>Proyek tujuan
+          <select id="bProyek" required></select>
+        </label>
+        <div class="grid2">
+          <label>Jenis bahan
+            <select id="bJenis" required>
+              <option value="audio">🎙️ Audio — rekaman liputan</option>
+              <option value="foto">📷 Foto — dokumentasi mentah</option>
+              <option value="video">🎬 Video — rekaman mentah</option>
+              <option value="desain">🎨 Desain — logo/teks/foto acuan</option>
+            </select>
+          </label>
+          <label>Nama petugas lapangan (manusia)
+            <input type="text" id="bPetugas" maxlength="120" placeholder="mis. Budi — juru kamera" required>
+          </label>
+        </div>
+        <label>Nama file / penanda bahan
+          <input type="text" id="bFile" maxlength="200" placeholder="mis. rekaman-sambutan-01.mp3" required>
+        </label>
+        <label>Keterangan (opsional)
+          <textarea id="bKet" rows="2" maxlength="500" placeholder="mis. durasi 12 menit, narasumber: Kepala Bagian"></textarea>
+        </label>
+        <button class="primary" type="submit" id="btnBahan">+ Daftarkan bahan</button>
+      </form>
+    </section>
+    <div class="list-head">
+      <h2>Bahan mentah</h2>
+      <button class="ghost" id="btnRefreshBahan">Muat ulang</button>
+    </div>
+    <div class="list" id="listBahan"></div>
   </section>
 
   <!-- TAB TUGAS -->
@@ -385,7 +426,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   })
 
   // ── tab ──
-  var TABS = [['#tabBtnProyek', '#tabProyek'], ['#tabBtnTugas', '#tabTugas'], ['#tabBtnPetugas', '#tabPetugas']]
+  var TABS = [['#tabBtnProyek', '#tabProyek'], ['#tabBtnBahan', '#tabBahan'], ['#tabBtnTugas', '#tabTugas'], ['#tabBtnPetugas', '#tabPetugas']]
   TABS.forEach(function (pair) {
     $(pair[0]).addEventListener('click', function () {
       TABS.forEach(function (p) {
@@ -393,6 +434,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
         $(p[1]).classList.toggle('hidden', p[1] !== pair[1])
       })
       if (pair[0] === '#tabBtnPetugas') muatWorkers()
+      if (pair[0] === '#tabBtnBahan') muatBahan()
     })
   })
 
@@ -401,7 +443,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
 
   var appSiap = false
   function initApp() {
-    if (appSiap) { muatProyek(); muatTasks(); return }
+    if (appSiap) { muatProyek(); muatTasks(); muatBahan(); return }
     appSiap = true
     fetch('/api/health').then(function (r) { return r.json() }).then(function (h) {
       var el = $('#pillStatus')
@@ -419,27 +461,20 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     })
     muatProyek()
     muatTasks()
+    muatBahan()
   }
 
   // ── render hasil generik (semua skema keluaran worker) ──
   var FIELD_LABELS = {
-    judul: 'Judul', naskah: 'Naskah', caption: 'Caption',
-    hashtags: 'Hashtag', hashtag: 'Hashtag',
-    ringkasanPerubahan: 'Ringkasan perubahan', qc: 'QC',
-    slotFoto: 'Kebutuhan foto', catatan: 'Catatan',
-    shotList: 'Daftar bidangan (shot list)', durasiTarget: 'Durasi target',
-    catatanTeknis: 'Catatan teknis', kebutuhanAudio: 'Kebutuhan audio',
-    konsepDesain: 'Konsep desain', elemenVisual: 'Elemen visual',
-    ukuranOutput: 'Ukuran output', outlineEditing: 'Outline editing',
-    urutanSeleksi: 'Urutan seleksi', catatanEditing: 'Catatan editing',
-    pengumumanStreaming: 'Pengumuman streaming', checklistSiaran: 'Ceklis siaran',
-    judulEpisode: 'Judul episode', deskripsi: 'Deskripsi',
-    metaJudul: 'Judul (SEO)', metaDeskripsi: 'Deskripsi (SEO)',
-    kataKunci: 'Kata kunci', captionPublikasi: 'Caption publikasi',
-    waktuTerbaik: 'Waktu unggah terbaik',
-    qcDisetujui: 'Status QC',
+    transkrip: 'Transkrip', ringkasan: 'Ringkasan', kutipan: 'Kutipan siap pakai',
+    daftarPengolahan: 'Pengolahan per foto', template: 'Template publish',
+    versiShort: 'Versi Short (9:16)', versiPanjang: 'Versi panjang (16:9)',
+    langkahEditing: 'Langkah editing', produk: 'Produk desain',
+    judulTeks: 'Judul teks', paletWarna: 'Palet warna',
+    caption: 'Caption', hashtags: 'Hashtag', hashtag: 'Hashtag',
+    qc: 'QC', catatan: 'Catatan', qcDisetujui: 'Status QC',
   }
-  var HEADING_KEYS = ['judul', 'judulEpisode', 'metaJudul']
+  var HEADING_KEYS = ['judulTeks']
   var CHIP_KEYS = ['hashtags', 'hashtag']
 
   function renderQc(qc) {
@@ -494,13 +529,11 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     return '<div class="result">' + out.join('') + '</div>'
   }
 
-  // ── form inisiasi proyek (paritas form produksi) ──
+  // ── form inisiasi proyek (data kegiatan; petugas otomatis per spesialisasi) ──
   var OPSI_KEGIATAN = ['Peliputan', 'Pemberitaan', 'Live Streaming', 'Podcast', 'Desain', 'Lainnya']
-  var OPSI_OUTPUT = ['Foto', 'Video', 'Audio', 'Text (article)', 'Foto (edited)', 'Streaming', 'Podcast', 'Desain',
-    'Template Sosial Media', 'Video Panjang', 'Video Pendek', 'Publish Web', 'Publish Sosmed', 'Review', 'Lainnya']
+  var OPSI_OUTPUT = ['Transkrip Teks', 'Foto Siap Publish', 'Video Short', 'Video Panjang', 'Flayer', 'Spanduk', 'Poster', 'Lainnya']
   var pilihanJenis = []
   var pilihanOutput = []
-  var pilihanTahap = {} // tahap → [peran]
 
   function buatChips(containerId, daftar, state, onChange) {
     var el = $('#' + containerId)
@@ -523,67 +556,10 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   function bangunFormInisiasi() {
     buatChips('pJenis', OPSI_KEGIATAN, pilihanJenis)
     buatChips('pOutput', OPSI_OUTPUT, pilihanOutput)
-    var grid = $('#pTahapGrid')
-    grid.innerHTML = ''
-    pilihanTahap = {}
-    ROLE_GROUPS.forEach(function (g) {
-      pilihanTahap[g.tahap] = []
-      var box = document.createElement('div')
-      box.className = 'tahap-box'
-      box.id = 'tahapBox' + g.tahap
-      box.innerHTML = '<div class="tahap-judul">Tahap ' + g.tahap + ' — ' + esc(g.nama) + '</div>'
-      var chips = document.createElement('div')
-      chips.className = 'chips'
-      g.roles.forEach(function (role) {
-        var b = document.createElement('button')
-        b.type = 'button'
-        b.className = 'chip'
-        b.textContent = role
-        b.addEventListener('click', function () {
-          var i = pilihanTahap[g.tahap].indexOf(role)
-          if (i >= 0) { pilihanTahap[g.tahap].splice(i, 1); b.classList.remove('on') }
-          else { pilihanTahap[g.tahap].push(role); b.classList.add('on') }
-        })
-        chips.appendChild(b)
-      })
-      box.appendChild(chips)
-      grid.appendChild(box)
-    })
   }
-
-  $('#pFast').addEventListener('change', function () {
-    var fast = $('#pFast').checked
-    $('#pTahapHint').textContent = fast
-      ? 'Fast Track: hanya perlu petugas Tahap 5 (Publikasi) — Tahap 1-4 otomatis dilewati.'
-      : 'Mode sekuensial: wajib memilih petugas di setiap tahapan agar alur berjalan tanpa hambatan.'
-    for (var tahap = 1; tahap <= 4; tahap++) {
-      var box = $('#tahapBox' + tahap)
-      if (!box) continue
-      box.style.opacity = fast ? '0.35' : '1'
-      if (fast) {
-        pilihanTahap[tahap] = []
-        Array.prototype.forEach.call(box.querySelectorAll('.chip'), function (c) { c.classList.remove('on') })
-      }
-    }
-  })
 
   $('#formProyek').addEventListener('submit', function (ev) {
     ev.preventDefault()
-    var fast = $('#pFast').checked
-    var kosong = []
-    if (fast) {
-      if (!pilihanTahap[5] || !pilihanTahap[5].length) kosong.push('Tahap 5 (Publikasi)')
-    } else {
-      for (var tahap = 1; tahap <= 5; tahap++) {
-        if (!pilihanTahap[tahap] || !pilihanTahap[tahap].length) kosong.push('Tahap ' + tahap)
-      }
-    }
-    if (kosong.length) {
-      toast('Wajib memilih petugas di: ' + kosong.join(', '))
-      return
-    }
-    var assignments = {}
-    for (var t = 1; t <= 5; t++) assignments[t] = fast && t < 5 ? [] : (pilihanTahap[t] || [])
     $('#btnInisiasi').disabled = true
     api('/api/projects', {
       method: 'POST',
@@ -596,46 +572,44 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
         picWhatsapp: $('#pWa').value.trim(),
         jenisKegiatan: pilihanJenis.slice(),
         kebutuhan: pilihanOutput.slice(),
-        fastTrack: fast,
-        assignments: assignments,
       },
     }).then(function (d) {
-      toast('Proyek diinisiasi — para worker langsung bertugas…')
+      toast('Proyek diinisiasi ✓ — serahkan ke petugas lapangan, lalu daftarkan bahan mentahnya.')
       $('#formProyek').reset()
       pilihanJenis.length = 0; pilihanOutput.length = 0
       bangunFormInisiasi()
-      $('#pFast').dispatchEvent(new Event('change'))
-      jalankanPipeline(d.project.id, d.project.fastTrack, 1)
+      muatProyek(); muatBahan()
     }).catch(function (e) {
       toast('Error: ' + e.message)
     }).then(function () { $('#btnInisiasi').disabled = false })
   })
 
-  /** Jalankan tahap 1→5 berurutan; berhenti bila menunggu tinjauan admin. */
-  function jalankanPipeline(id, fastTrack, mulai) {
-    var urutan = fastTrack ? [5] : [1, 2, 3, 4, 5].filter(function (s) { return s >= mulai })
+  /** Jalankan tahap 1→4 berurutan; berhenti bila menunggu tinjauan admin. */
+  function jalankanPipeline(id, mulai) {
+    var urutan = [1, 2, 3, 4].filter(function (s) { return s >= mulai })
     var i = 0
     function lanjut() {
       if (i >= urutan.length) {
-        toast('Pipeline selesai ✓')
-        muatProyek(); muatTasks()
+        toast('Alur produksi selesai ✓ — produk jadi siap diunggah admin.')
+        muatProyek(); muatTasks(); muatBahan()
         return
       }
       var s = urutan[i++]
-      toast('Worker menggarap Tahap ' + s + '…')
+      var namaTahap = { 1: 'Pengumpulan Bahan', 2: 'Produksi (AI spesialis)', 3: 'Review (QC)', 4: 'Publikasi' }[s]
+      toast('Tahap ' + s + ' — ' + namaTahap + '…')
       api('/api/projects/' + encodeURIComponent(id) + '/run-stage', { method: 'POST', body: { stage: s } })
         .then(function (d) {
           if (d.project.status === 'menunggu-tinjauan') {
             toast('QC Reviewer merekomendasikan revisi — menunggu keputusan admin.')
-            muatProyek(); muatTasks()
+            muatProyek(); muatTasks(); muatBahan()
             return
           }
           muatProyek()
           lanjut()
         })
         .catch(function (e) {
-          toast('Error tahap ' + s + ': ' + e.message)
-          muatProyek()
+          toast('Tahap ' + s + ': ' + e.message)
+          muatProyek(); muatBahan()
         })
     }
     lanjut()
@@ -644,11 +618,10 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   // ── daftar proyek ──
   function segmenProyek(p) {
     var html = '<div class="segmen">'
-    for (var t = 1; t <= 5; t++) {
+    for (var t = 1; t <= 4; t++) {
       var kls = 'seg'
       if (t <= p.currentStage) kls += ' on'
-      else if (t === p.currentStage + 1 && p.pending > 0) kls += ' jalan'
-      else if (p.fastTrack && t < 5) kls += ' bolong'
+      else if (t === p.currentStage + 1 && (p.pending > 0 || p.totalBahan > 0)) kls += ' jalan'
       html += '<div class="' + kls + '" title="Tahap ' + t + '"></div>'
     }
     return html + '</div>'
@@ -664,23 +637,28 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     return api('/api/projects').then(function (d) {
       var list = d.projects || []
       var el = $('#listProyek')
+      muatDropdownProyekBahan(list)
       if (!list.length) {
         el.innerHTML = '<div class="empty">Belum ada proyek — inisiasi dari formulir di atas.</div>'
         return
       }
       el.innerHTML = list.map(function (p) {
         var aksi = []
-        if (p.status === 'berjalan' && p.pending > 0) {
-          aksi.push('<button data-planjut="' + esc(p.id) + '" data-fast="' + (p.fastTrack ? 1 : 0) + '" data-dari="' + (p.currentStage + 1) + '">▶ Jalankan tahap berikutnya</button>')
+        if (p.status === 'berjalan' && p.currentStage === 0) {
+          aksi.push('<button data-pbahan="1">🎙️ Daftarkan bahan mentah</button>')
+        }
+        if (p.status === 'berjalan' && (p.pending > 0 || p.currentStage < 4)) {
+          aksi.push('<button data-planjut="' + esc(p.id) + '" data-dari="' + (p.currentStage + 1) + '">▶ Jalankan tahap berikutnya</button>')
         }
         if (p.status === 'menunggu-tinjauan') {
-          aksi.push('<button class="primary" data-psetuju="' + esc(p.id) + '">✓ Setujui QC &amp; lanjut publikasi</button>')
+          aksi.push('<button class="primary" data-psetuju="' + esc(p.id) + '">✓ Setujui QC &amp; tutup publikasi</button>')
         }
         aksi.push('<button class="danger" data-phapus="' + esc(p.id) + '">Hapus</button>')
         return '<article class="card task">' +
           '<div class="badges">' + badgeStatusProyek(p) +
-          (p.fastTrack ? '<span class="badge mode-ai">⚡ fast track</span>' : '') +
-          '<span class="badge proj">' + esc(p.unit) + '</span></div>' +
+          '<span class="badge proj">' + esc(p.unit) + '</span>' +
+          '<span class="badge">bahan: <b>' + (p.totalBahan || 0) + '</b>' +
+          ((p.totalBahan || 0) > 0 ? ' · jadi ' + (p.bahanJadi || 0) : '') + '</span></div>' +
           '<h3>' + esc(p.title) + '</h3>' +
           '<p class="meta">' + esc(p.waktu) + ' · ' + esc(p.tempat) + ' · PIC ' + esc(p.picName) + '</p>' +
           segmenProyek(p) +
@@ -701,29 +679,50 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     }).catch(function (e) { toast('Gagal memuat proyek: ' + e.message) })
   }
 
+  var IKON_BAHAN = { audio: '🎙️', foto: '📷', video: '🎬', desain: '🎨' }
+
+  function renderBahanBaris(m) {
+    return '<div class="tugas-baris"><b>' + (IKON_BAHAN[m.jenis] || '📦') + ' ' + esc(m.namaFile) + '</b>' +
+      '<p class="meta" style="margin:0.15rem 0">petugas lapangan: <b>' + esc(m.petugasLapangan) + '</b>' +
+      (m.keterangan ? ' · ' + esc(m.keterangan) : '') + '</p>' +
+      '<span class="badge st-' + esc(m.status) + '">' + esc(m.status) + '</span></div>'
+  }
+
   function muatDetailProyek(id) {
     api('/api/projects/' + encodeURIComponent(id)).then(function (d) {
       var el = document.querySelector('[data-isi="' + id + '"]')
       if (!el) return
+      var html = ''
+      // Tahap 1 — bahan mentah dari petugas lapangan (manusia)
+      var bahan = d.materials || []
+      html += '<div class="tahap-hasil"><div class="th"><b>Tahap 1 — Pengumpulan Bahan (👤 manusia)</b>' +
+        '<span>' + bahan.length + ' bahan</span></div>' +
+        (bahan.length ? bahan.map(renderBahanBaris).join('')
+          : '<p class="meta">belum ada bahan — daftarkan di tab Bahan Mentah</p>') + '</div>'
+      // Tahap 2 & 3 — tugas AI
       var byTahap = {}
       ;(d.tasks || []).forEach(function (t) {
         var th = t.stage ? t.stage.tahap : 0
         ;(byTahap[th] = byTahap[th] || []).push(t)
       })
-      var html = ''
-      for (var tahap = 1; tahap <= 5; tahap++) {
+      for (var tahap = 2; tahap <= 3; tahap++) {
         var tugas = byTahap[tahap] || []
         if (!tugas.length) continue
         var stat = tugas.map(function (t) {
           return '<span class="badge st-' + esc(t.status) + '">' + esc(t.status) + '</span>'
         }).join('')
         html += '<div class="tahap-hasil"><div class="th"><b>Tahap ' + tahap + ' — ' +
-          esc(tugas[0].stage ? tugas[0].stage.nama : '') + '</b><span>' + stat + '</span></div>' +
+          esc(tugas[0].stage ? tugas[0].stage.nama : '') + (tahap === 2 ? ' (🤖 AI)' : ' (🤖 rekomendasi + 👤 keputusan)') + '</b><span>' + stat + '</span></div>' +
           tugas.map(function (t) {
             return '<div class="tugas-baris"><b>' + esc(t.role) + '</b>' + renderResult(t) + '</div>'
           }).join('') + '</div>'
       }
-      el.innerHTML = html || '<p class="meta">tidak ada tugas</p>'
+      // Tahap 4 — publikasi manusia
+      var jadi = bahan.filter(function (m) { return m.status === 'jadi' }).length
+      html += '<div class="tahap-hasil"><div class="th"><b>Tahap 4 — Publikasi (👤 manusia)</b></div>' +
+        '<p class="meta" style="margin:0.3rem 0">Admin mengunggah produk jadi (transkrip, foto, video, desain) ' +
+        'ke web/sosmed — ' + jadi + ' bahan telah menjadi produk jadi.</p></div>'
+      el.innerHTML = html || '<p class="meta">tidak ada data</p>'
     }).catch(function (e) { el_inner_error(id, e) })
   }
   function el_inner_error(id, e) {
@@ -731,24 +730,94 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     if (el) el.innerHTML = '<p class="meta">gagal memuat: ' + esc(e.message) + '</p>'
   }
 
-  // aksi proyek (delegasi)
+  // aksi proyek & bahan (delegasi)
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest ? ev.target.closest('button') : null
     if (!b) return
     if (b.dataset.planjut) {
-      var dari = Number(b.dataset.dari || 1)
-      jalankanPipeline(b.dataset.planjut, b.dataset.fast === '1', dari)
+      jalankanPipeline(b.dataset.planjut, Number(b.dataset.dari || 1))
     } else if (b.dataset.psetuju) {
       api('/api/projects/' + encodeURIComponent(b.dataset.psetuju) + '/continue', { method: 'POST' })
-        .then(function () { toast('QC disetujui — publikasi dilanjutkan.'); muatProyek(); muatTasks() })
+        .then(function () { toast('QC disetujui — proyek ditutup sebagai selesai.'); muatProyek(); muatTasks(); muatBahan() })
         .catch(function (e) { toast('Error: ' + e.message) })
     } else if (b.dataset.phapus) {
-      if (!confirm('Hapus proyek ini beserta seluruh tugasnya?')) return
+      if (!confirm('Hapus proyek ini beserta seluruh tugas dan bahannya?')) return
       api('/api/projects/' + encodeURIComponent(b.dataset.phapus), { method: 'DELETE' })
-        .then(function () { toast('Proyek dihapus'); muatProyek(); muatTasks() })
+        .then(function () { toast('Proyek dihapus'); muatProyek(); muatTasks(); muatBahan() })
+        .catch(function (e) { toast('Error: ' + e.message) })
+    } else if (b.dataset.pbahan) {
+      $('#tabBtnBahan').click()
+    } else if (b.dataset.bhapus) {
+      api('/api/materials/' + encodeURIComponent(b.dataset.bhapus), { method: 'DELETE' })
+        .then(function () { toast('Bahan dihapus'); muatBahan(); muatProyek() })
         .catch(function (e) { toast('Error: ' + e.message) })
     }
   })
+
+  // ── tab bahan mentah (dari petugas lapangan — manusia) ──
+  function muatDropdownProyekBahan(list) {
+    var sel = $('#bProyek')
+    if (!sel) return
+    var lama = sel.value
+    var jalan = (list || []).filter(function (p) { return p.status === 'berjalan' })
+    sel.innerHTML = jalan.length
+      ? jalan.map(function (p) {
+        return '<option value="' + esc(p.id) + '">' + esc(p.title) + ' — ' + esc(p.unit) + '</option>'
+      }).join('')
+      : '<option value="">— belum ada proyek berjalan —</option>'
+    if (lama && jalan.some(function (p) { return p.id === lama })) sel.value = lama
+  }
+
+  $('#formBahan').addEventListener('submit', function (ev) {
+    ev.preventDefault()
+    var proyekId = $('#bProyek').value
+    if (!proyekId) { toast('Belum ada proyek berjalan — inisiasi proyek dulu.'); return }
+    $('#btnBahan').disabled = true
+    api('/api/projects/' + encodeURIComponent(proyekId) + '/materials', {
+      method: 'POST',
+      body: {
+        jenis: $('#bJenis').value,
+        namaFile: $('#bFile').value.trim(),
+        keterangan: $('#bKet').value.trim(),
+        petugasLapangan: $('#bPetugas').value.trim(),
+      },
+    }).then(function () {
+      toast('Bahan mentah terdaftar atas nama petugas lapangan ✓')
+      $('#formBahan').reset()
+      muatBahan(); muatProyek()
+    }).catch(function (e) {
+      toast('Error: ' + e.message)
+    }).then(function () { $('#btnBahan').disabled = false })
+  })
+
+  function muatBahan() {
+    return api('/api/materials').then(function (d) {
+      var list = d.materials || []
+      var el = $('#listBahan')
+      if (!el) return
+      if (!list.length) {
+        el.innerHTML = '<div class="empty">Belum ada bahan mentah — petugas lapangan (manusia) menyediakan bahan, admin mendaftarkannya di sini.</div>'
+        return
+      }
+      el.innerHTML = list.map(function (m) {
+        return '<article class="card task">' +
+          '<div class="badges">' +
+            '<span class="badge role">' + (IKON_BAHAN[m.jenis] || '📦') + ' ' + esc(m.jenis) + '</span>' +
+            '<span class="badge st-' + esc(m.status) + '">' + esc(m.status) + '</span>' +
+            (m.judulProyek ? '<span class="badge proj">' + esc(m.judulProyek) + '</span>' : '') +
+          '</div>' +
+          '<h3>' + esc(m.namaFile) + '</h3>' +
+          '<p class="meta">👤 petugas lapangan: <b>' + esc(m.petugasLapangan) + '</b>' +
+          (m.keterangan ? ' · ' + esc(m.keterangan) : '') + '</p>' +
+          '<div class="actions">' +
+            (m.status === 'terdaftar' ? '<button class="danger" data-bhapus="' + esc(m.id) + '">Hapus</button>' : '') +
+          '</div>' +
+          '<div class="meta">didaftarkan ' + esc(fmtTime(m.createdAt)) + '</div>' +
+          '</article>'
+      }).join('')
+    }).catch(function (e) { toast('Gagal memuat bahan: ' + e.message) })
+  }
+  $('#btnRefreshBahan').addEventListener('click', muatBahan)
 
   // ── tab tugas (papan lepas + tugas proyek) ──
   function bangunDropdownPeran() {
@@ -878,61 +947,86 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     }
   })
 
-  // ── tab manajemen petugas: AI vs manusia, dibagi per tahap ──
+  // ── tab manajemen petugas: manusia vs AI spesialis, per tahap ──
+  function kartuManusia(peran, tugas, kelas) {
+    return '<article class="card task worker-card ' + (kelas || 'admin-card') + '">' +
+      '<div class="badges"><span class="badge st-completed">👤 MANUSIA</span></div>' +
+      '<h3>' + esc(peran) + '</h3>' +
+      '<p class="meta" style="margin:0">' + esc(tugas) + '</p>' +
+      '</article>'
+  }
+
+  function kartuAI(w) {
+    var s = w.statistik || {}
+    return '<article class="card task worker-card">' +
+      '<div class="badges"><span class="badge role">' + esc(w.role) + '</span>' +
+      '<span class="badge mode-ai">🤖 AI · ' + esc(w.model) + '</span></div>' +
+      (w.bahan ? '<p class="meta" style="margin:0"><b>' + (IKON_BAHAN[w.bahan] || '📦') + ' bahan ' + esc(w.bahan) +
+        ' → produk: ' + esc(w.produk) + '</b></p>' : '') +
+      '<h3>' + esc(w.fungsi) + '</h3>' +
+      '<ul class="kemampuan">' + (w.kemampuan || []).map(function (k) { return '<li>' + esc(k) + '</li>' }).join('') + '</ul>' +
+      (w.manusia ? '<div class="man-line">👤 Tetap manusia: ' + esc(w.manusia) + '</div>' : '') +
+      '<div class="stat-line">' +
+        '<span class="badge">tugas: <b>' + (s.total || 0) + '</b></span>' +
+        '<span class="badge st-completed">selesai: <b>' + (s.selesai || 0) + '</b></span>' +
+        '<span class="badge st-skipped">dilewati: <b>' + (s.dilewati || 0) + '</b></span>' +
+        '<span class="badge st-pending">pending: <b>' + (s.pending || 0) + '</b></span>' +
+      '</div></article>'
+  }
+
+  function kartuHarusManusia(daftar, judul) {
+    return '<article class="human-card">' +
+      '<div class="hc-head">👤 ' + esc(judul) + '</div>' +
+      '<ul>' + daftar.map(function (h) {
+        return '<li><b>' + esc(h.peran) + '</b> — ' + esc(h.tugas) + '</li>'
+      }).join('') + '</ul>' +
+      '</article>'
+  }
+
   function muatWorkers() {
     api('/api/workers').then(function (d) {
       var el = $('#listWorkers')
       var html = ''
 
-      // Admin — satu-satunya pengguna manusia
-      if (d.admin) {
-        html += '<article class="card task worker-card admin-card">' +
-          '<div class="badges"><span class="badge st-completed">👤 MANUSIA — pengguna satu-satunya</span></div>' +
-          '<h3>Admin</h3>' +
-          '<p class="meta" style="margin:0">' + esc(d.admin.tugas || 'Login, inisiasi proyek, dan pengelolaan sistem.') + '</p>' +
-          '</article>'
-      }
+      // Admin & petugas lapangan — dua peran manusia inti
+      if (d.admin) html += kartuManusia(d.admin.peran + ' — pengendali sistem', d.admin.tugas)
+      if (d.lapangan) html += kartuManusia(d.lapangan.peran + ' — penyedia bahan mentah', d.lapangan.tugas)
 
-      // kelompokkan AI worker per tahap
-      var perTahap = {}
+      var perTahapAI = {}
       ;(d.workers || []).forEach(function (w) {
-        ;(perTahap[w.tahap] = perTahap[w.tahap] || []).push(w)
+        ;(perTahapAI[w.tahap] = perTahapAI[w.tahap] || []).push(w)
       })
+      var tahapan = d.tahapan || []
 
-      for (var tahap = 1; tahap <= 5; tahap++) {
-        var daftar = perTahap[tahap] || []
-        if (!daftar.length) continue
-
+      for (var tahap = 1; tahap <= 4; tahap++) {
+        var info = tahapan.find(function (t) { return t.tahap === tahap }) || { nama: '', manusia: [], ai: [] }
+        var aiDaftar = perTahapAI[tahap] || []
         html += '<section class="stage-sec">' +
           '<div class="stage-bar">' +
           '<span class="stage-no">Tahap ' + tahap + '</span>' +
-          '<span class="stage-nama">' + esc(daftar[0].namaTahap) + '</span>' +
-          '<span class="meta">🤖 ' + daftar.length + ' petugas AI — langsung bertugas saat inisiasi</span>' +
-          '</div><div class="list">'
+          '<span class="stage-nama">' + esc(info.nama) + '</span>' +
+          '<span class="meta">' +
+          (aiDaftar.length ? '🤖 ' + aiDaftar.length + ' AI spesialis' : '👤 dikerjakan manusia') +
+          '</span></div>'
 
-        daftar.forEach(function (w) {
-          var s = w.statistik || {}
-          html += '<article class="card task worker-card">' +
-            '<div class="badges"><span class="badge role">' + esc(w.role) + '</span>' +
-            '<span class="badge mode-ai">🤖 AI · ' + esc(w.model) + '</span></div>' +
-            '<h3>' + esc(w.fungsi) + '</h3>' +
-            '<ul class="kemampuan">' + (w.kemampuan || []).map(function (k) { return '<li>' + esc(k) + '</li>' }).join('') + '</ul>' +
-            (w.manusia ? '<div class="man-line">👤 Tetap manusia: ' + esc(w.manusia) + '</div>' : '') +
-            '<div class="stat-line">' +
-              '<span class="badge">tugas: <b>' + (s.total || 0) + '</b></span>' +
-              '<span class="badge st-completed">selesai: <b>' + (s.selesai || 0) + '</b></span>' +
-              '<span class="badge st-skipped">dilewati: <b>' + (s.dilewati || 0) + '</b></span>' +
-              '<span class="badge st-pending">pending: <b>' + (s.pending || 0) + '</b></span>' +
-            '</div></article>'
-        })
-
-        html += '</div>' +
-          '<article class="human-card">' +
-          '<div class="hc-head">👤 Yang tetap harus manusia di Tahap ' + tahap + ' (' + esc(daftar[0].namaTahap) + ')</div>' +
-          '<ul>' + daftar.map(function (w) {
-            return '<li><b>' + esc(w.role) + '</b> — ' + esc(w.manusia || '-') + '</li>'
-          }).join('') + '</ul>' +
-          '</article></section>'
+        if (tahap === 1) {
+          // petugas lapangan (manusia) per jenis bahan
+          html += '<div class="list">' +
+            (info.manusia || []).map(function (h) {
+              return kartuManusia(h.peran, h.tugas)
+            }).join('') + '</div>'
+        } else {
+          if (aiDaftar.length) {
+            html += '<div class="list">' + aiDaftar.map(kartuAI).join('') + '</div>'
+          }
+          if ((info.manusia || []).length) {
+            html += kartuHarusManusia(
+              info.manusia,
+              'Yang tetap harus manusia di Tahap ' + tahap + ' (' + info.nama + ')'
+            )
+          }
+        }
+        html += '</section>'
       }
 
       el.innerHTML = html || '<div class="empty">Gagal memuat daftar petugas.</div>'

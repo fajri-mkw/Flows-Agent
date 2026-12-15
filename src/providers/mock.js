@@ -3,8 +3,8 @@
  *
  * Tidak memanggil jaringan sama sekali. Menjawab berdasarkan antrian respons
  * yang disuntikkan; bila antrian kosong, menjawab JSON generik yang valid
- * berdasarkan frasa peran di dalam prompt sistem (cocok untuk semua 14
- * peran — kata kunci diurutkan dari yang paling spesifik).
+ * berdasarkan frasa peran di dalam prompt sistem (cocok untuk semua peran
+ * v4 — kata kunci diurutkan dari yang paling spesifik).
  */
 
 import { ProviderError } from './openai-compatible.js'
@@ -49,156 +49,76 @@ export function createMockProvider(opts = {}) {
 /** Respons default per peran — semua lolos validasi parseOutput perannya. */
 const ROLE_RESPONSES = [
   [
-    /Publisher Social Media|PublisherSocialMedia/,
+    /Reviewer|QC/,
     {
-      captionPublikasi: 'Liputan lengkap kegiatan ini sudah tayang di kanal kami. Simak dan bagikan!',
-      waktuTerbaik: '07.30-09.00 WITA (hari kerja)',
-      hashtag: ['#kehumasan', '#informasi', '#layananpublik'],
-    },
-  ],
-  [
-    /Publisher Web|PublisherWeb/,
-    {
-      metaJudul: 'Kegiatan Kehumasan Sukses Diselenggarakan',
-      metaDeskripsi:
-        'Liputan lengkap kegiatan kehumasan: sambutan pimpinan, rangkaian acara, dan hasil yang dicapai. Baca selengkapnya di situs resmi.',
-      kataKunci: ['kehumasan', 'kegiatan', 'informasi publik'],
-    },
-  ],
-  [
-    /Streaming Operator|StreamingOperator/,
-    {
-      pengumumanStreaming:
-        'Siaran langsung kegiatan akan tersedia melalui kanal resmi kami. Nantikan dan saksikan seluruh rangkaian acara secara daring.',
-      checklistSiaran: [
-        'Cek kamera dan komposisi frame',
-        'Uji audio input dan level suara',
-        'Pastikan jaringan cadangan siap',
-        'Rehearsal 15 menit sebelum mulai',
-        'Siapkan penjaga siaran selama acara',
+      checklist: [
+        { item: 'Kelengkapan produk produksi', lulus: true, catatan: 'Semua produk ada' },
+        { item: 'Kesesuaian dengan brief kegiatan', lulus: true, catatan: 'Sesuai' },
+        { item: 'Kesiapan publish', lulus: true, catatan: 'Siap unggah' },
       ],
-    },
-  ],
-  [
-    /Podcast Operator|PodcastOperator/,
-    {
-      judulEpisode: 'Sinergi untuk Layanan Publik yang Lebih Baik',
-      deskripsi:
-        'Episode ini membahas rangkaian kegiatan terbaru serta langkah lanjut yang disepakati. ' +
-        'Dengarkan sampai akhir untuk memahami arah kebijakan dan rencana kerja ke depan.',
-    },
-  ],
-  [
-    /Editor Video|EditorVideo/,
-    {
-      outlineEditing: [
-        'Pembuka: judul kegiatan + lokasi (5-8 detik)',
-        'Establishing shot suasana kegiatan',
-        'Sambutan pimpinan (potong bagian inti)',
-        'Rangkaian kegiatan utama (b-roll pendukung)',
-        'Suasana partisipasi peserta',
-        'Penutup: kesimpulan + logo organisasi',
-      ],
-      catatanTeknis: 'Gunakan transisi halus, musik latar instrumental lembut, dan lower-third nama pembicara.',
-    },
-  ],
-  [
-    /Editor Foto|EditorFoto/,
-    {
-      urutanSeleksi: [
-        'Foto pembukaan/protokoler dengan pimpinan',
-        'Foto kegiatan inti (3-5 foto terbaik)',
-        'Foto interaksi dan partisipasi peserta',
-        'Foto suasana venue sebagai pelengkap',
-      ],
-      catatanEditing: 'Samaran warna hangat konsisten, crop 3:2 untuk web, retouch ringan pada gangguan tepi.',
-    },
-  ],
-  [
-    /Photographer/,
-    {
-      shotList: [
-        'Wide shot venue sebelum acara dimulai',
-        'Dokumentasi spanduk/backdrop kegiatan',
-        'Foto sambutan pimpinan (medium + close-up)',
-        'Foto kegiatan inti dari beberapa sudut',
-        'Foto partisipasi dan interaksi peserta',
-        'Foto dokumentasi bersama seluruh peserta',
-      ],
-      catatanTeknis: 'Bawa lensa lebar dan tele; utamakan cahaya alami; siapkan baterai dan kartu memori cadangan.',
-    },
-  ],
-  [
-    /Videographer/,
-    {
-      shotList: [
-        'Establishing shot venue dan lingkungan',
-        'Rekaman sambutan pimpinan (tripod, stabil)',
-        'B-roll kegiatan inti dari 2-3 sudut',
-        'Close-up detail kegiatan (hands, props)',
-        'Reaksi partisipasi peserta',
-        'Penutup: suasana akhir kegiatan',
-      ],
-      durasiTarget: '3-5 menit',
-      catatanTeknis: 'Rekam 4K bila memungkinkan, frame rate 25fps, audio ambil dari sumber terpisah.',
-    },
-  ],
-  [
-    /petugas Audio/,
-    {
-      kebutuhanAudio: [
-        'Mikrofon handheld untuk sambutan',
-        'Lavalier untuk pembicara utama',
-        'Perekam cadangan (handy recorder)',
-        'Perekam ambient ruangan',
-      ],
-      catatanTeknis: 'Uji level sebelum acara; hindari penempatan kabel di jalur lalu-lalang; siapkan baterai cadangan.',
-    },
-  ],
-  [
-    /Graphic Designer|GraphicDesigner/,
-    {
-      konsepDesain:
-        'Konsep bersih dan formal: komposisi foto kegiatan sebagai elemen utama, judul tegas di sepertiga atas, palet warna institusi.',
-      elemenVisual: ['Foto kegiatan utama', 'Logo organisasi', 'Judul & tanggal kegiatan', 'Aksen garis warna institusi'],
-      ukuranOutput: ['1080x1080 (feed)', '1080x1350 (potret)', '1920x1080 (web/header)'],
-    },
-  ],
-  [
-    /Editor Web Article|menyunting naskah/,
-    {
-      naskah:
-        'Naskah hasil suntingan AI untuk keperluan pengujian. ' +
-        'Panjang minimal dipenuhi dengan kalimat penjelas tambahan agar lolos validasi. ' +
-        'Suntingan mencakup perbaikan ejaan, penyeragaman istilah, dan penataan paragraf.',
-      ringkasanPerubahan: 'Perbaikan ejaan dan penyeragaman gaya kehumasan.',
-    },
-  ],
-  [
-    /Reporter|naskah berita/,
-    {
-      judul: 'Rapat Koordinasi Tahunan Berjalan Sukses',
-      naskah:
-        'Kegiatan berlangsung lancer dan dihadiri peserta dari seluruh unit kerja. ' +
-        'Dalam sambutannya, pimpinan menekankan pentingnya sinergi antarunit untuk ' +
-        'meningkatkan kualitas layanan publik tahun depan. Seluruh peserta berkomitmen ' +
-        'menindaklanjuti hasil rapat dalam rencana kerja masing-masing unit.',
-    },
-  ],
-  [
-    /caption|sosial media/,
-    {
-      caption: 'Sinergi makin kuat! Baca liputan lengkapnya di situs kami.',
-      hashtags: ['#kehumasan', '#berita'],
-    },
-  ],
-  [
-    /QC|ceklis/,
-    {
-      checklist: [{ item: 'Kelengkapan naskah', lulus: true, catatan: 'Lengkap' }],
       skor: 85,
       rekomendasi: 'setuju',
-      alasan: 'Naskah lengkap dan sesuai pedoman.',
+      alasan: 'Produk lengkap dan sesuai pedoman kehumasan.',
+    },
+  ],
+  [
+    /Transkriptor/,
+    {
+      transkrip:
+        'Narator: Kegiatan dibuka oleh pimpinan dengan sambutan pembukaan. ' +
+        'Narasumber 1: Kami berharap kegiatan ini meningkatkan kualitas layanan publik. ' +
+        'Narator: Rangkaian acara dilanjutkan dengan sesi tanya jawab peserta. ' +
+        'Narasumber 2: [perlu cek rekaman] Komitmen lanjut akan dituangkan dalam rencana kerja.',
+      ringkasan:
+        'Rekaman memuat sambutan pembukaan pimpinan, inti sambutan narasumber, dan sesi tanya jawab peserta.',
+      kutipan: [
+        'Kami berharap kegiatan ini meningkatkan kualitas layanan publik.',
+        'Komitmen lanjut akan dituangkan dalam rencana kerja.',
+      ],
+    },
+  ],
+  [
+    /Editor Foto/,
+    {
+      daftarPengolahan: [
+        'IMG_0001: warna hangat +6, kontras +10, crop 4:5, retouch gangguan tepi',
+        'IMG_0002-IMG_0006 (kelompok kegiatan inti): penyesuaian eksposur seragam, crop 4:5',
+        'IMG_0007 (dokumentasi bersama): warna institusi, crop 16:9 untuk header',
+      ],
+      template: 'Template Berita v2 — rasio 4:5, logo kiri-atas, watermark kanan-bawah',
+      caption: 'Dokumentasi lengkap kegiatan sudah siap — kunjungi kanal resmi kami!',
+      hashtags: ['#kehumasan', '#dokumentasi', '#layananpublik'],
+    },
+  ],
+  [
+    /Editor Video/,
+    {
+      versiShort:
+        'Short 9:16 (45 detik): hook 3 detik pertama momen puncak, sambutan inti 10 detik, rangkaian kegiatan 25 detik, ajakan 7 detik; teks layar besar.',
+      versiPanjang:
+        'Versi panjang 16:9 (3-4 menit): judul pembuka, establishing shot venue, sambutan lengkap, rangkaian acara kronologis, kesan peserta, penutup logo.',
+      langkahEditing: [
+        'Seleksi klip terbaik per segmen',
+        'Potong hook 3 detik pertama untuk Short',
+        'Subtitle otomatis + koreksi manual',
+        'Musik latar instrumental lembut -18dB',
+        'Lower-third nama pembicara',
+      ],
+      caption: 'Tonton rangkaian kegiatan kami dalam versi singkat dan lengkap!',
+      hashtags: ['#kehumasan', '#video', '#shorts'],
+    },
+  ],
+  [
+    /Desainer Grafis|DesainerGrafis/,
+    {
+      produk: [
+        'Flayer A5 — konsep bersih: foto kegiatan kanan, judul kiri, tanggal & lokasi bawah',
+        'Spanduk 3x1 m — logo institusi kiri, judul besar tengah, aksen garis warna institusi',
+        'Poster 1080x1350 — foto utama atas, judul & info kontak bawah',
+      ],
+      judulTeks: 'Sinergi untuk Layanan Publik yang Lebih Baik',
+      paletWarna: 'Biru institusi #1B4F8A, aksen emas #D4A017, netral putih-abu',
+      catatan: 'Resep desain siap dieksekusi di software oleh manusia.',
     },
   ],
 ]

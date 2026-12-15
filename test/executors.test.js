@@ -1,12 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { reporterExecutor } from '../src/executors/reporter.js'
-import { editorWebExecutor } from '../src/executors/editor-web.js'
-import { editorSosmedExecutor } from '../src/executors/editor-sosmed.js'
+import { transkriptorExecutor } from '../src/executors/transkriptor.js'
+import { editorFotoExecutor } from '../src/executors/editor-foto.js'
+import { editorVideoExecutor } from '../src/executors/editor-video.js'
+import { desainerExecutor } from '../src/executors/desainer.js'
 import { reviewerExecutor } from '../src/executors/reviewer.js'
 import { runExecutor, SkipTaskError } from '../src/executors/base.js'
 import {
-  executorFor, modelFor, AVAILABLE_ROLES, ROLE_MODEL_DEFAULTS, stageFor, roleGroups,
+  executorFor, modelFor, bahanFor, AVAILABLE_ROLES, ROLE_MODEL_DEFAULTS, stageFor, roleGroups,
+  stageDivisions, FIELD_CREW, JENIS_BAHAN,
 } from '../src/executors/index.js'
 import { createMockProvider } from '../src/providers/mock.js'
 
@@ -25,126 +27,184 @@ function run(ex, task, deps = {}, over = {}) {
 const T = (over = {}) => ({
   id: 't1', title: 'Rapat Koordinasi Tahunan',
   brief: 'Evaluasi kinerja tahunan dan rencana kerja unit kehumasan.',
-  role: 'Reporter', mode: 'shadow', status: 'pending',
-  sourceTaskId: null, result: null, createdAt: 1, updatedAt: 1,
+  role: 'Transkriptor', mode: 'shadow', status: 'pending',
+  sourceTaskId: null, projectId: null, result: null, createdAt: 1, updatedAt: 1,
   ...over,
 })
 
-test('executor Reporter: hasil berisi judul+naskah+provenance', async () => {
-  const { result, provenance } = await run(reporterExecutor, T())
-  assert.ok(result.judul.length >= 5)
-  assert.ok(result.naskah.length >= 200)
+const BAHAN = (jenis, namaFile = 'bahan-01') => ({
+  id: 'm1', projectId: 'p1', jenis, namaFile,
+  keterangan: 'rekaman utama kegiatan', petugasLapangan: 'Budi',
+  status: 'terdaftar', createdAt: 1, updatedAt: 1,
+})
+
+// ── Transkriptor (audio → teks) ──
+
+test('Transkriptor: bahan audio → transkrip + ringkasan + kutipan', async () => {
+  const { result, provenance } = await run(
+    transkriptorExecutor,
+    T({ role: 'Transkriptor', projectId: 'p1' }),
+    { materials: [BAHAN('audio', 'sambutan.mp3')] }
+  )
+  assert.ok(result.transkrip.length >= 100)
+  assert.ok(result.ringkasan.length >= 30)
+  assert.ok(result.kutipan.length >= 1)
   assert.equal(result.aiGenerated.agent, 'flows-agent')
-  assert.equal(result.aiGenerated.model, 'glm-4.6')
-  assert.equal(provenance.role, 'Reporter')
-  assert.equal(provenance.mode, 'shadow')
+  assert.equal(provenance.role, 'Transkriptor')
 })
 
-test('executor Reporter: brief kosong → SkipTaskError', async () => {
-  await assert.rejects(() => run(reporterExecutor, T({ brief: '' })), SkipTaskError)
-})
-
-test('executor Reporter: naskah terlalu pendek ditolak', async () => {
-  const provider = createMockProvider({ responses: ['{"judul":"X","naskah":"pendek"}'] })
+test('Transkriptor: tugas proyek tanpa bahan audio → SkipTaskError', async () => {
   await assert.rejects(
-    () => run(reporterExecutor, T(), {}, { provider }),
-    /terlalu pendek/
+    () => run(transkriptorExecutor, T({ role: 'Transkriptor', projectId: 'p1' }), { materials: [] }),
+    { name: 'SkipTaskError' }
   )
 })
 
-test('executor EditorWeb: tanpa naskah sumber → SkipTaskError', async () => {
+test('Transkriptor: tugas lepas memakai brief sebagai bahan', async () => {
+  const { result } = await run(transkriptorExecutor, T({ role: 'Transkriptor', projectId: null }))
+  assert.ok(result.transkrip.length >= 100)
+})
+
+test('Transkriptor: brief kosong pada tugas lepas → SkipTaskError', async () => {
   await assert.rejects(
-    () => run(editorWebExecutor, T({ role: 'EditorWebArticle' }), { sourceTask: null }),
-    SkipTaskError
+    () => run(transkriptorExecutor, T({ role: 'Transkriptor', brief: '', projectId: null })),
+    { name: 'SkipTaskError' }
   )
 })
 
-test('executor EditorWeb: menyunting naskah dari tugas sumber', async () => {
+// ── EditorFoto (foto → siap publish dengan template) ──
+
+test('EditorFoto: bahan foto → pengolahan + template + caption + hashtag', async () => {
   const { result } = await run(
-    editorWebExecutor,
-    T({ role: 'EditorWebArticle', sourceTaskId: 't0' }),
-    { sourceTask: T({ id: 't0', role: 'Reporter', status: 'completed', result: { judul: 'J', naskah: 'Naskah asli yang cukup panjang untuk disunting.' } }) }
+    editorFotoExecutor,
+    T({ role: 'EditorFoto', projectId: 'p1' }),
+    { materials: [BAHAN('foto', 'IMG_0001.jpg')] }
   )
-  assert.ok(result.naskah.length >= 150)
-  assert.ok(result.ringkasanPerubahan)
-  assert.equal(result.aiGenerated.role, 'EditorWebArticle')
-})
-
-test('executor Sosmed: caption + hashtag dari brief', async () => {
-  const { result } = await run(editorSosmedExecutor, T({ role: 'EditorTemplateSosialMedia' }))
+  assert.ok(result.daftarPengolahan.length >= 2)
+  assert.ok(result.template.length >= 10)
   assert.ok(result.caption.length >= 20)
   assert.ok(result.hashtags.length >= 2)
-  assert.match(result.slotFoto, /foto/)
+  assert.equal(result.aiGenerated.role, 'EditorFoto')
 })
 
-test('executor Sosmed: brief kosong → SkipTaskError', async () => {
+test('EditorFoto: tugas proyek tanpa bahan foto → SkipTaskError', async () => {
   await assert.rejects(
-    () => run(editorSosmedExecutor, T({ brief: '', role: 'EditorTemplateSosialMedia' })),
-    SkipTaskError
+    () => run(editorFotoExecutor, T({ role: 'EditorFoto', projectId: 'p1' }), { materials: [] }),
+    { name: 'SkipTaskError' }
   )
 })
 
-test('executor Reviewer: tanpa tugas selesai → SkipTaskError', async () => {
+// ── EditorVideo (video → Short + versi panjang) ──
+
+test('EditorVideo: bahan video → resep Short + panjang + langkah editing', async () => {
+  const { result } = await run(
+    editorVideoExecutor,
+    T({ role: 'EditorVideo', projectId: 'p1' }),
+    { materials: [BAHAN('video', 'take-01.mp4')] }
+  )
+  assert.ok(result.versiShort.length >= 40)
+  assert.ok(result.versiPanjang.length >= 40)
+  assert.ok(result.langkahEditing.length >= 3)
+  assert.ok(result.caption.length >= 20)
+  assert.equal(result.aiGenerated.role, 'EditorVideo')
+})
+
+test('EditorVideo: tugas proyek tanpa bahan video → SkipTaskError', async () => {
+  await assert.rejects(
+    () => run(editorVideoExecutor, T({ role: 'EditorVideo', projectId: 'p1' }), { materials: [] }),
+    { name: 'SkipTaskError' }
+  )
+})
+
+// ── DesainerGrafis (bahan desain → flayer/spanduk) ──
+
+test('DesainerGrafis: bahan desain → produk flayer/spanduk + palet', async () => {
+  const { result } = await run(
+    desainerExecutor,
+    T({ role: 'DesainerGrafis', projectId: 'p1' }),
+    { materials: [BAHAN('desain', 'logo+tehs-acuan.zip')] }
+  )
+  assert.ok(result.produk.length >= 2)
+  assert.ok(result.judulTeks.length >= 5)
+  assert.ok(result.paletWarna.length >= 10)
+  assert.equal(result.aiGenerated.role, 'DesainerGrafis')
+})
+
+test('DesainerGrafis: tugas proyek tanpa bahan desain → SkipTaskError', async () => {
+  await assert.rejects(
+    () => run(desainerExecutor, T({ role: 'DesainerGrafis', projectId: 'p1' }), { materials: [] }),
+    { name: 'SkipTaskError' }
+  )
+})
+
+// ── Reviewer (Tahap 3, rekomendasi QC) ──
+
+test('Reviewer: tanpa produk selesai → SkipTaskError', async () => {
   await assert.rejects(
     () => run(reviewerExecutor, T({ role: 'Reviewer' }), { completedTasks: [] }),
-    SkipTaskError
+    { name: 'SkipTaskError' }
   )
 })
 
-test('executor Reviewer: ceklis QC dari tugas selesai', async () => {
+test('Reviewer: ceklis QC dari produk spesialis yang selesai', async () => {
   const { result } = await run(
     reviewerExecutor,
     T({ role: 'Reviewer' }),
-    { completedTasks: [T({ status: 'completed', result: { naskah: 'isi' } })] }
+    {
+      completedTasks: [
+        T({
+          id: 't0', role: 'Transkriptor', status: 'completed',
+          result: { transkrip: 'isi transkrip panjang', kutipan: ['kutipan'] },
+        }),
+      ],
+    }
   )
   assert.ok(Array.isArray(result.qc.checklist) && result.qc.checklist.length >= 1)
   assert.ok(['setuju', 'revisi'].includes(result.qc.rekomendasi))
   assert.match(result.catatan, /manusia/)
 })
 
-test('registry: 14 peran, tahap, dan pengelompokan', () => {
-  assert.equal(AVAILABLE_ROLES.length, 14)
-  assert.deepEqual(AVAILABLE_ROLES, [
-    'Reporter', 'Photographer', 'Videographer', 'Audio', 'GraphicDesigner',
-    'EditorVideo', 'EditorWebArticle', 'EditorFoto', 'StreamingOperator', 'PodcastOperator',
-    'EditorTemplateSosialMedia', 'Reviewer', 'PublisherWeb', 'PublisherSocialMedia',
-  ])
-  assert.deepEqual(stageFor('Reporter'), { tahap: 1, nama: 'Produksi' })
-  assert.deepEqual(stageFor('EditorWebArticle'), { tahap: 2, nama: 'Pasca Produksi' })
-  assert.deepEqual(stageFor('EditorTemplateSosialMedia'), { tahap: 3, nama: 'Finalization' })
-  assert.deepEqual(stageFor('Reviewer'), { tahap: 4, nama: 'Review' })
-  assert.deepEqual(stageFor('PublisherSocialMedia'), { tahap: 5, nama: 'Publikasi' })
+// ── registry & pembagian peran ──
+
+test('registry: 5 peran AI, tahap 2/3, spesialisasi bahan', () => {
+  assert.deepEqual(AVAILABLE_ROLES, ['Transkriptor', 'EditorFoto', 'EditorVideo', 'DesainerGrafis', 'Reviewer'])
+  assert.deepEqual(stageFor('Transkriptor'), { tahap: 2, nama: 'Produksi' })
+  assert.deepEqual(stageFor('Reviewer'), { tahap: 3, nama: 'Review' })
   assert.equal(stageFor('TidakAda'), null)
+  assert.equal(bahanFor('Transkriptor'), 'audio')
+  assert.equal(bahanFor('EditorFoto'), 'foto')
+  assert.equal(bahanFor('EditorVideo'), 'video')
+  assert.equal(bahanFor('DesainerGrafis'), 'desain')
+  assert.equal(bahanFor('Reviewer'), '')
+  assert.deepEqual(JENIS_BAHAN, ['audio', 'foto', 'video', 'desain'])
 
   const groups = roleGroups()
-  assert.equal(groups.length, 5)
-  assert.deepEqual(groups[0], {
-    tahap: 1, nama: 'Produksi',
-    roles: ['Reporter', 'Photographer', 'Videographer', 'Audio', 'GraphicDesigner'],
+  assert.equal(groups.length, 4)
+  assert.deepEqual(groups[0], { tahap: 1, nama: 'Pengumpulan Bahan', roles: [] })
+  assert.deepEqual(groups[1], {
+    tahap: 2, nama: 'Produksi',
+    roles: ['Transkriptor', 'EditorFoto', 'EditorVideo', 'DesainerGrafis'],
   })
-  assert.deepEqual(groups[3], { tahap: 4, nama: 'Review', roles: ['Reviewer'] })
-  assert.deepEqual(groups[4], { tahap: 5, nama: 'Publikasi', roles: ['PublisherWeb', 'PublisherSocialMedia'] })
+  assert.deepEqual(groups[2], { tahap: 3, nama: 'Review', roles: ['Reviewer'] })
+  assert.deepEqual(groups[3], { tahap: 4, nama: 'Publikasi', roles: [] })
 
-  assert.ok(executorFor('Reporter'))
+  assert.ok(executorFor('Transkriptor'))
   assert.equal(executorFor('TidakAda'), null)
-  assert.equal(modelFor('Photographer', ''), ROLE_MODEL_DEFAULTS.Photographer)
-  assert.equal(modelFor('Reporter', 'model-global'), 'model-global')
+  assert.equal(modelFor('EditorFoto', ''), ROLE_MODEL_DEFAULTS.EditorFoto)
+  assert.equal(modelFor('Transkriptor', 'model-global'), 'model-global')
   assert.equal(modelFor('PeranBaru', ''), 'glm-4.6')
 })
 
-test('semua 14 peran menghasilkan hasil valid berprovenance (mock)', async () => {
+test('semua 5 peran menghasilkan hasil valid berprovenance (mock)', async () => {
   for (const role of AVAILABLE_ROLES) {
-    const deps = {}
-    if (role === 'EditorWebArticle') {
-      deps.sourceTask = T({
-        id: 't0', status: 'completed',
-        result: { judul: 'J', naskah: 'Naskah asli yang cukup panjang untuk disunting lebih lanjut.' },
-      })
-    }
+    const deps = { materials: [BAHAN('audio'), BAHAN('foto'), BAHAN('video'), BAHAN('desain')] }
     if (role === 'Reviewer') {
-      deps.completedTasks = [T({ status: 'completed', result: { naskah: 'isi' } })]
+      deps.materials = []
+      deps.completedTasks = [
+        T({ id: 't0', status: 'completed', result: { transkrip: 'isi' } }),
+      ]
     }
-    const { result, provenance } = await run(executorFor(role), T({ role }), deps)
+    const { result, provenance } = await run(executorFor(role), T({ role, projectId: 'p1' }), deps)
     assert.ok(result.aiGenerated, role + ': tanpa provenance')
     assert.equal(result.aiGenerated.agent, 'flows-agent', role)
     assert.equal(result.aiGenerated.role, role, role)
@@ -154,74 +214,15 @@ test('semua 14 peran menghasilkan hasil valid berprovenance (mock)', async () =>
   }
 })
 
-test('peran baru Tahap 1 — Produksi: Photographer/Videographer/Audio/GraphicDesigner', async () => {
-  const foto = await run(executorFor('Photographer'), T({ role: 'Photographer' }))
-  assert.ok(foto.result.shotList.length >= 3)
-  assert.ok(foto.result.catatanTeknis.length >= 10)
-  assert.match(foto.result.catatan, /manusia/)
-
-  const video = await run(executorFor('Videographer'), T({ role: 'Videographer' }))
-  assert.ok(video.result.shotList.length >= 3)
-  assert.ok(video.result.durasiTarget.length >= 2)
-
-  const audio = await run(executorFor('Audio'), T({ role: 'Audio' }))
-  assert.ok(audio.result.kebutuhanAudio.length >= 3)
-
-  const desain = await run(executorFor('GraphicDesigner'), T({ role: 'GraphicDesigner' }))
-  assert.ok(desain.result.konsepDesain.length >= 20)
-  assert.ok(desain.result.ukuranOutput.length >= 2)
-})
-
-test('peran baru Tahap 2 — Pasca Produksi: EditorVideo/EditorFoto/Streaming/Podcast', async () => {
-  const video = await run(executorFor('EditorVideo'), T({ role: 'EditorVideo' }))
-  assert.ok(video.result.outlineEditing.length >= 3)
-
-  const foto = await run(executorFor('EditorFoto'), T({ role: 'EditorFoto' }))
-  assert.ok(foto.result.urutanSeleksi.length >= 3)
-  assert.ok(foto.result.catatanEditing.length >= 10)
-
-  const siaran = await run(executorFor('StreamingOperator'), T({ role: 'StreamingOperator' }))
-  assert.ok(siaran.result.pengumumanStreaming.length >= 30)
-  assert.ok(siaran.result.checklistSiaran.length >= 3)
-
-  const podcast = await run(executorFor('PodcastOperator'), T({ role: 'PodcastOperator' }))
-  assert.ok(podcast.result.judulEpisode.length >= 5)
-  assert.ok(podcast.result.deskripsi.length >= 40)
-})
-
-test('peran baru Tahap 5 — Publikasi: PublisherWeb/PublisherSocialMedia', async () => {
-  const web = await run(executorFor('PublisherWeb'), T({ role: 'PublisherWeb' }))
-  assert.ok(web.result.metaJudul.length >= 5)
-  assert.ok(web.result.metaDeskripsi.length >= 40)
-  assert.ok(web.result.kataKunci.length >= 2)
-
-  const sos = await run(executorFor('PublisherSocialMedia'), T({ role: 'PublisherSocialMedia' }))
-  assert.ok(sos.result.captionPublikasi.length >= 20)
-  assert.ok(sos.result.waktuTerbaik.length >= 3)
-  assert.ok(sos.result.hashtag.length >= 2)
-})
-
-test('peran baru: brief kosong → SkipTaskError', async () => {
-  const baru = [
-    'Photographer', 'Videographer', 'Audio', 'GraphicDesigner',
-    'EditorVideo', 'EditorFoto', 'StreamingOperator', 'PodcastOperator',
-    'PublisherWeb', 'PublisherSocialMedia',
-  ]
-  for (const role of baru) {
-    await assert.rejects(
-      () => run(executorFor(role), T({ role, brief: '' })),
-      SkipTaskError,
-      role + ' harus melempar SkipTaskError saat brief kosong'
-    )
-  }
-})
-
-test('peran baru: sumber dipakai sebagai konteks tambahan (opsional)', async () => {
-  const { result } = await run(
-    executorFor('PublisherWeb'),
-    T({ role: 'PublisherWeb' }),
-    { sourceTask: T({ id: 't0', status: 'completed', result: { judul: 'Judul Sumber', naskah: 'Naskah sumber.' } }) }
-  )
-  assert.ok(result.metaJudul.length >= 5)
-  assert.equal(result.aiGenerated.role, 'PublisherWeb')
+test('stageDivisions: Tahap 1 & 4 tanpa AI, manusia petugas lapangan tercantum', () => {
+  const bagi = stageDivisions()
+  assert.equal(bagi.length, 4)
+  assert.equal(bagi[0].ai.length, 0)
+  assert.ok(bagi[0].manusia.some((m) => m.peran === FIELD_CREW.peran))
+  assert.equal(bagi[1].ai.length, 4)
+  assert.equal(bagi[1].ai[0].bahan, 'audio')
+  assert.ok(bagi[1].ai[0].produk)
+  assert.equal(bagi[2].ai.length, 1)
+  assert.equal(bagi[3].ai.length, 0)
+  assert.ok(bagi[3].manusia.some((m) => m.peran === 'Admin'))
 })

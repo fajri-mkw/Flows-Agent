@@ -1,9 +1,10 @@
 /**
- * executors/editor-foto.js — AI Editor Foto (Tahap 2 - Pasca Produksi).
+ * executors/editor-foto.js — AI Editor Foto (spesialis foto → siap publish).
  *
- * Menyusun panduan seleksi & pemrosesan foto: urutan prioritas foto,
- * kriteria seleksi, dan catatan penyuntingan — dari brief dan/atau
- * shot list tugas sumber (biasanya hasil Photographer).
+ * Bahan mentah: foto dari petugas lapangan (manusia).
+ * Produk jadi: resep pengolahan per foto dengan template siap pakai
+ * (rasio, watermark/logo, penyesuaian warna) + caption siap publish.
+ * Tanpa bahan foto → tugas dilewati dengan alasan.
  */
 
 import { SkipTaskError } from './base.js'
@@ -11,70 +12,96 @@ import { SkipTaskError } from './base.js'
 export const editorFotoExecutor = {
   role: 'EditorFoto',
   stage: 2,
-  fungsi: "Menyusun panduan seleksi & pemrosesan foto.",
+  bahan: 'foto',
+  produk: 'Foto siap publish dengan template (rasio, watermark, warna)',
+  fungsi: 'Mengolah foto mentah menjadi foto siap publish dengan template yang sudah siap.',
   kemampuan: [
-    "Urutan prioritas foto terbaik",
-    "Kriteria seleksi (tajam/momen/komposisi)",
-    "Panduan warna, crop & retouch ringan",
+    'Resep pengolahan per foto (warna, crop, retouch ringan)',
+    'Template siap pakai: rasio, logo, watermark',
+    'Caption + hashtag siap publish',
   ],
-  manusia: "Menyeleksi & memproses foto di software (Lightroom/Photoshop).",
+  manusia: 'Memotret di lapangan; eksekusi pengolahan final di software tetap milik manusia.',
   promptVersion: 'v1',
   temperature: 0.4,
-  maxTokens: 1000,
+  maxTokens: 2000,
 
   buildContext(task, deps) {
+    const bahan = (deps?.materials || []).filter((m) => m.jenis === 'foto')
     const brief = String(task.brief || '').trim()
-    if (!brief) {
-      throw new SkipTaskError('Brief kosong — EditorFoto butuh pokok bahasan untuk menyusun panduan seleksi.')
+    if (bahan.length === 0) {
+      if (task.projectId) {
+        throw new SkipTaskError(
+          'Belum ada bahan foto dari petugas lapangan — EditorFoto tidak punya bahan untuk diproses.'
+        )
+      }
+      if (!brief) {
+        throw new SkipTaskError('Brief kosong — EditorFoto butuh keterangan foto mentah.')
+      }
     }
-    const source = deps?.sourceTask || null
     return {
       judulTugas: task.title,
       brief,
-      judulSumber: source?.result?.judul || source?.title || '',
-      shotListSumber: Array.isArray(source?.result?.shotList) ? source.result.shotList.slice(0, 10) : [],
+      daftarBahan: bahan.map(
+        (m) =>
+          `${m.namaFile} — petugas: ${m.petugasLapangan}` +
+          (m.keterangan ? ` — catatan: ${m.keterangan}` : '')
+      ),
     }
   },
 
   buildMessages(ctx) {
+    const bahan = ctx.daftarBahan.length
+      ? `Foto mentah dari petugas lapangan:\n- ${ctx.daftarBahan.join('\n- ')}`
+      : `Keterangan foto: ${ctx.brief}`
     return [
       {
         role: 'system',
         content:
-          'Anda adalah Editor Foto kehumasan organisasi publik. Susun panduan seleksi dan pemrosesan ' +
-          'foto: prioritas foto yang dipakai, kriteria seleksi (tajam, momen, komposisi), dan ' +
-          'penyuntingan yang dibutuhkan (warna, crop, retouch ringan). Jangan menambah fakta baru. ' +
-          'Jawab HANYA dengan JSON {"urutanSeleksi": string[], "catatanEditing": string}. ' +
-          'urutanSeleksi 3-6 butir berurutan.',
+          'Anda adalah Editor Foto kehumasan profesional. Anda mengolah foto mentah dari ' +
+          'petugas lapangan menjadi foto siap publish memakai template baku institusi. ' +
+          'Jawab HANYA dengan JSON valid berbentuk {"daftarPengolahan": string[], ' +
+          '"template": string, "caption": string, "hashtags": string[]} — daftarPengolahan ' +
+          'minimal 2 butir (satu per foto/kelompok foto: penyesuaian warna, crop rasio, retouch), ' +
+          'template = nama + spesifikasi template publish (rasio, posisi logo, watermark), ' +
+          'caption minimal 20 karakter, hashtags minimal 2 butir.',
       },
       {
         role: 'user',
         content:
-          `Susun panduan seleksi & pemrosesan foto untuk kegiatan berikut.\n\n` +
-          `Judul tugas: ${ctx.judulTugas}\n` +
-          (ctx.judulSumber ? `Judul berita terkait: ${ctx.judulSumber}\n` : '') +
-          (ctx.shotListSumber.length ? `Shot list sumber: ${ctx.shotListSumber.join('; ')}\n` : '') +
-          `Brief: ${ctx.brief}\n\n` +
-          `Jawab hanya dengan JSON {"urutanSeleksi": ["...", "..."], "catatanEditing": "..."}.`,
+          `Siapkan foto mentah berikut agar siap publish.\n\n` +
+          `Judul tugas: ${ctx.judulTugas}\n${bahan}\n` +
+          (ctx.brief ? `Brief kegiatan: ${ctx.brief}\n` : '') +
+          `\nJawab hanya dengan JSON {"daftarPengolahan": ["..."], "template": "...", "caption": "...", "hashtags": ["..."]}.`,
       },
     ]
   },
 
   parseOutput(out) {
-    const urutanSeleksi = Array.isArray(out?.urutanSeleksi)
-      ? out.urutanSeleksi.map((s) => String(s).trim()).filter(Boolean)
+    if (!out || typeof out !== 'object') {
+      throw new Error('EditorFoto: keluaran bukan objek JSON')
+    }
+    const daftarPengolahan = Array.isArray(out.daftarPengolahan)
+      ? out.daftarPengolahan.map((s) => String(s).trim()).filter(Boolean).slice(0, 12)
       : []
-    if (urutanSeleksi.length < 3) throw new Error('EditorFoto: urutan seleksi minimal 3 butir')
-    const catatanEditing = String(out?.catatanEditing || '').trim()
-    if (catatanEditing.length < 10) throw new Error('EditorFoto: catatan editing terlalu pendek')
-    return { urutanSeleksi, catatanEditing }
+    const template = String(out.template || '').trim()
+    const caption = String(out.caption || '').trim()
+    const hashtags = Array.isArray(out.hashtags)
+      ? out.hashtags.map((s) => String(s).trim()).filter(Boolean).slice(0, 10)
+      : []
+    if (daftarPengolahan.length < 2) throw new Error('EditorFoto: minimal 2 butir pengolahan')
+    if (template.length < 10) throw new Error('EditorFoto: spesifikasi template terlalu pendek')
+    if (caption.length < 20) throw new Error('EditorFoto: caption terlalu pendek')
+    if (hashtags.length < 2) throw new Error('EditorFoto: minimal 2 hashtag')
+    return { daftarPengolahan, template, caption, hashtags }
   },
 
   buildResult(output) {
     return {
-      urutanSeleksi: output.urutanSeleksi,
-      catatanEditing: output.catatanEditing,
-      catatan: 'Panduan AI — seleksi & pemrosesan tetap oleh editor foto manusia.',
+      daftarPengolahan: output.daftarPengolahan,
+      template: output.template,
+      caption: output.caption,
+      hashtags: output.hashtags,
+      catatan: 'Resep pengolahan + template siap — eksekusi final di software tetap manusia.',
     }
   },
 }

@@ -12,7 +12,7 @@
 import { executorFor, modelFor } from './executors/index.js'
 import { runExecutor, SkipTaskError } from './executors/base.js'
 import { createProvider } from './providers/index.js'
-import { getTask, listTasks } from './db.js'
+import { getTask, listTasks, listMaterialsByProject } from './db.js'
 
 /** Kesalahan input pengguna (HTTP 400). */
 export class UserError extends Error {
@@ -90,15 +90,18 @@ export async function runTask({ db, task, env, deps }) {
 
   let sourceTask
   let completedTasks
+  let materials
   if (deps) {
     sourceTask = deps.sourceTask || null
     completedTasks = deps.completedTasks || []
+    materials = deps.materials || []
   } else {
     sourceTask = task.sourceTaskId ? await getTask(db, task.sourceTaskId) : null
     if (task.sourceTaskId && !sourceTask) {
       throw new UserError('Tugas sumber tidak ditemukan.')
     }
     completedTasks = await listTasks(db, { status: 'completed', limit: 50 })
+    materials = task.projectId ? await listMaterialsByProject(db, task.projectId) : []
   }
 
   const { provider: aiProvider, fellBackToMock } = createProviderFromEnv(env)
@@ -107,7 +110,7 @@ export async function runTask({ db, task, env, deps }) {
   const { result } = await runExecutor({
     executor,
     task,
-    deps: { sourceTask, completedTasks },
+    deps: { sourceTask, completedTasks, materials },
     provider: aiProvider,
     model,
     resolvedMode: mode,

@@ -33,35 +33,37 @@ test('worker: GET /api/health terbuka tanpa auth', async () => {
   assert.equal(status, 200)
   assert.equal(data.ok, true)
   assert.equal(data.agent, 'flows-agent')
-  assert.equal(data.roles.length, 14)
-  assert.ok(data.roles.includes('Photographer'))
-  assert.ok(data.roles.includes('PublisherSocialMedia'))
-  // pengelompokan per tahap untuk dropdown dashboard
-  assert.equal(data.roleGroups.length, 5)
-  assert.deepEqual(data.roleGroups[0], {
-    tahap: 1, nama: 'Produksi',
-    roles: ['Reporter', 'Photographer', 'Videographer', 'Audio', 'GraphicDesigner'],
+  assert.equal(data.roles.length, 5)
+  assert.ok(data.roles.includes('Transkriptor'))
+  assert.ok(data.roles.includes('Reviewer'))
+  // pengelompokan per tahap — Tahap 1 & 4 dikerjakan manusia (tanpa peran AI)
+  assert.equal(data.roleGroups.length, 4)
+  assert.deepEqual(data.roleGroups[0], { tahap: 1, nama: 'Pengumpulan Bahan', roles: [] })
+  assert.deepEqual(data.roleGroups[1], {
+    tahap: 2, nama: 'Produksi',
+    roles: ['Transkriptor', 'EditorFoto', 'EditorVideo', 'DesainerGrafis'],
   })
+  assert.deepEqual(data.roleGroups[3], { tahap: 4, nama: 'Publikasi', roles: [] })
 })
 
 test('worker: tugas membawa metadata tahap produksinya', async () => {
   const env = testEnv()
   const created = await json(await handleRequest(req('POST', '/api/tasks', {
-    title: 'Kover dokumentasi kegiatan',
-    brief: 'Pengambilan foto dan video kegiatan.',
-    role: 'Photographer',
+    title: 'Transkrip wawancara dadakan',
+    brief: 'Rekaman wawancara narasumber tunggal, durasi 8 menit.',
+    role: 'Transkriptor',
     mode: 'ai',
   }), env))
   assert.equal(created.status, 201)
-  assert.deepEqual(created.data.task.stage, { tahap: 1, nama: 'Produksi' })
+  assert.deepEqual(created.data.task.stage, { tahap: 2, nama: 'Produksi' })
   const id = created.data.task.id
   const run = await json(await handleRequest(req('POST', `/api/tasks/${id}/run`), env))
   assert.equal(run.data.task.status, 'completed')
-  assert.deepEqual(run.data.task.stage, { tahap: 1, nama: 'Produksi' })
-  assert.ok(run.data.task.result.shotList.length >= 3)
+  assert.deepEqual(run.data.task.stage, { tahap: 2, nama: 'Produksi' })
+  assert.ok(run.data.task.result.transkrip.length >= 100)
   // detail juga membawa tahap
   const detail = await json(await handleRequest(req('GET', `/api/tasks/${id}`), env))
-  assert.deepEqual(detail.data.task.stage, { tahap: 1, nama: 'Produksi' })
+  assert.deepEqual(detail.data.task.stage, { tahap: 2, nama: 'Produksi' })
 })
 
 test('worker: siklus penuh — buat → daftar → jalankan ai → detail', async () => {
@@ -69,7 +71,7 @@ test('worker: siklus penuh — buat → daftar → jalankan ai → detail', asyn
   const created = await json(await handleRequest(req('POST', '/api/tasks', {
     title: 'Sosialisasi SOP Kehumasan',
     brief: 'Sosialisasi prosedur standar layanan publik untuk seluruh unit.',
-    role: 'Reporter',
+    role: 'Transkriptor',
     mode: 'ai',
   }), env))
   assert.equal(created.status, 201)
@@ -82,7 +84,7 @@ test('worker: siklus penuh — buat → daftar → jalankan ai → detail', asyn
   const run = await json(await handleRequest(req('POST', `/api/tasks/${id}/run`), env))
   assert.equal(run.status, 200)
   assert.equal(run.data.task.status, 'completed')
-  assert.ok(run.data.task.result.naskah.length >= 200)
+  assert.ok(run.data.task.result.transkrip.length >= 100)
   assert.equal(run.data.task.result.aiGenerated.agent, 'flows-agent')
   assert.equal(run.data.task.result.aiGenerated.mode, 'ai')
 
@@ -94,7 +96,7 @@ test('worker: mode shadow — tugas tetap pending dengan draf', async () => {
   const env = testEnv()
   const created = await json(await handleRequest(req('POST', '/api/tasks', {
     title: 'Bakti sosial tahunan', brief: 'Kegiatan bakti sosial unit kehumasan.',
-    role: 'Reporter', mode: 'shadow',
+    role: 'Transkriptor', mode: 'shadow',
   }), env))
   const id = created.data.task.id
   const run = await json(await handleRequest(req('POST', `/api/tasks/${id}/run`), env))
@@ -107,7 +109,7 @@ test('worker: mode human — AI tidak dijalankan', async () => {
   const env = testEnv()
   const created = await json(await handleRequest(req('POST', '/api/tasks', {
     title: 'Kover acara lapangan', brief: 'Fotografi langsung.',
-    role: 'Reporter', mode: 'human',
+    role: 'Transkriptor', mode: 'human',
   }), env))
   const id = created.data.task.id
   const run = await json(await handleRequest(req('POST', `/api/tasks/${id}/run`), env))
@@ -120,7 +122,7 @@ test('worker: pengaman Reviewer — mode ai dipaksa shadow', async () => {
   const env = testEnv()
   // tugas selesai sebagai konteks reviewer
   await handleRequest(req('POST', '/api/tasks', {
-    title: 'Konteks', brief: 'Deskripsi konteks.', role: 'Reporter', mode: 'ai',
+    title: 'Konteks', brief: 'Deskripsi konteks.', role: 'Transkriptor', mode: 'ai',
   }), env)
   const list = await json(await handleRequest(req('GET', '/api/tasks'), env))
   await handleRequest(req('POST', `/api/tasks/${list.data.tasks[0].id}/run`), env)
@@ -142,12 +144,12 @@ test('worker: validasi input', async () => {
   assert.match(badRole.data.error, /tidak dikenal/)
 
   const noTitle = await json(await handleRequest(req('POST', '/api/tasks', {
-    brief: 'tanpa judul', role: 'Reporter',
+    brief: 'tanpa judul', role: 'Transkriptor',
   }), env))
   assert.equal(noTitle.status, 400)
 
   const badMode = await json(await handleRequest(req('POST', '/api/tasks', {
-    title: 'Judul sah', role: 'Reporter', mode: 'otomatis',
+    title: 'Judul sah', role: 'Transkriptor', mode: 'otomatis',
   }), env))
   assert.equal(badMode.status, 400)
 
@@ -157,21 +159,23 @@ test('worker: validasi input', async () => {
   assert.equal(badJson.status, 400)
 })
 
-test('worker: editor tanpa sumber yang cocok → skipped dengan alasan', async () => {
+test('worker: reviewer tanpa produk produksi → skipped dengan alasan', async () => {
   const env = testEnv()
   const created = await json(await handleRequest(req('POST', '/api/tasks', {
-    title: 'Sunting naskah', brief: 'Sunting naskah dari sumber.',
-    role: 'EditorWebArticle', mode: 'ai',
+    title: 'QC hasil produksi',
+    brief: 'Tinjau produk spesialis.',
+    role: 'Reviewer',
+    mode: 'ai',
   }), env))
   const run = await json(await handleRequest(req('POST', `/api/tasks/${created.data.task.id}/run`), env))
   assert.equal(run.status, 200)
-  assert.match(run.data.skipped, /Naskah sumber tidak tersedia/)
+  assert.match(run.data.skipped, /Belum ada produk produksi/)
 })
 
 test('worker: PATCH selesai manual menandai completedBy human', async () => {
   const env = testEnv()
   const created = await json(await handleRequest(req('POST', '/api/tasks', {
-    title: 'Tugas manusia', brief: 'Dikerjakan manusia.', role: 'Reporter', mode: 'human',
+    title: 'Tugas manusia', brief: 'Dikerjakan manusia.', role: 'Transkriptor', mode: 'human',
   }), env))
   const id = created.data.task.id
   const done = await json(await handleRequest(req('PATCH', `/api/tasks/${id}`, {
@@ -184,7 +188,7 @@ test('worker: PATCH selesai manual menandai completedBy human', async () => {
 test('worker: PATCH reset pending mengosongkan hasil', async () => {
   const env = testEnv()
   const created = await json(await handleRequest(req('POST', '/api/tasks', {
-    title: 'Coba reset', brief: 'Reset hasil.', role: 'Reporter', mode: 'ai',
+    title: 'Coba reset', brief: 'Reset hasil.', role: 'Transkriptor', mode: 'ai',
   }), env))
   const id = created.data.task.id
   await handleRequest(req('POST', `/api/tasks/${id}/run`), env)
@@ -198,7 +202,7 @@ test('worker: PATCH reset pending mengosongkan hasil', async () => {
 test('worker: PATCH ubah mode saja', async () => {
   const env = testEnv()
   const created = await json(await handleRequest(req('POST', '/api/tasks', {
-    title: 'Ganti mode', brief: 'Coba ganti mode.', role: 'Reporter', mode: 'human',
+    title: 'Ganti mode', brief: 'Coba ganti mode.', role: 'Transkriptor', mode: 'human',
   }), env))
   const id = created.data.task.id
   const patched = await json(await handleRequest(req('PATCH', `/api/tasks/${id}`, {
@@ -211,7 +215,7 @@ test('worker: PATCH ubah mode saja', async () => {
 test('worker: DELETE menghapus tugas', async () => {
   const env = testEnv()
   const created = await json(await handleRequest(req('POST', '/api/tasks', {
-    title: 'Akan dihapus', brief: 'Hapus saya.', role: 'Reporter',
+    title: 'Akan dihapus', brief: 'Hapus saya.', role: 'Transkriptor',
   }), env))
   const id = created.data.task.id
   const del = await json(await handleRequest(req('DELETE', `/api/tasks/${id}`), env))
